@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../logic/checkout_calculator.dart';
+import '../logic/ui_scale.dart';
 import '../models/game.dart';
 import '../state/game_provider.dart';
 import '../widgets/checkout_display.dart';
@@ -103,13 +104,24 @@ class _ScoringScreenState extends State<ScoringScreen> {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              for (var i = 0; i < game.players.length; i++)
-                PlayerScoreTile(
-                  name: game.players[i].name,
-                  score: game.players[i].score,
-                  isActive: !game.isGameOver && i == game.currentPlayerIndex,
-                  needsToOpen: game.doubleIn && !game.players[i].hasOpened,
-                ),
+              GridView.count(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: 2,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+                childAspectRatio: 2.6 / scaleForPlayerCount(game.players.length),
+                children: [
+                  for (var i = 0; i < game.players.length; i++)
+                    PlayerScoreTile(
+                      name: game.players[i].name,
+                      score: game.players[i].score,
+                      isActive: !game.isGameOver && i == game.currentPlayerIndex,
+                      playerCount: game.players.length,
+                      needsToOpen: game.doubleIn && !game.players[i].hasOpened,
+                    ),
+                ],
+              ),
               const SizedBox(height: 16),
               if (game.isGameOver)
                 _GameOverPanel(winnerName: game.winner.name, onNewGame: _handleNewGame)
@@ -133,6 +145,7 @@ class _ActiveTurnPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final needsToOpen = game.doubleIn && !game.currentPlayer.hasOpened;
     final suggestion = CheckoutCalculator.suggest(game.currentPlayer.score);
+    final canSubmit = !game.awaitingCheckoutConfirmation && !game.awaitingDoubleInConfirmation;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -149,7 +162,10 @@ class _ActiveTurnPanel extends StatelessWidget {
             ),
           )
         else
-          CheckoutDisplay(suggestion: suggestion),
+          CheckoutDisplay(
+            suggestion: suggestion,
+            onTap: canSubmit ? () => onSubmit(game.currentPlayer.score) : null,
+          ),
         const SizedBox(height: 16),
         if (game.awaitingCheckoutConfirmation || game.awaitingDoubleInConfirmation)
           const Padding(
@@ -157,7 +173,7 @@ class _ActiveTurnPanel extends StatelessWidget {
             child: Text('Waiting for confirmation...'),
           )
         else
-          ScoreKeypad(onSubmit: onSubmit),
+          ScoreKeypad(onSubmit: onSubmit, playerCount: game.players.length),
       ],
     );
   }

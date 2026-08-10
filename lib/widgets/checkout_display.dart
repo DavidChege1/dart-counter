@@ -2,21 +2,32 @@ import 'package:flutter/material.dart';
 
 import '../logic/checkout_calculator.dart';
 
+/// Shows the suggested finishing darts for the current remaining score.
+/// When [onTap] is given, tapping it submits that exact score as the
+/// turn's total — a one-tap checkout when the player actually hits it.
 class CheckoutDisplay extends StatelessWidget {
   final CheckoutSuggestion suggestion;
+  final VoidCallback? onTap;
 
-  const CheckoutDisplay({super.key, required this.suggestion});
+  const CheckoutDisplay({super.key, required this.suggestion, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     if (!suggestion.isPossible) return const SizedBox(height: 24);
+    final theme = Theme.of(context);
+    final label = Text(
+      'Checkout: ${suggestion.darts.join('  ')}',
+      style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary),
+    );
+    if (onTap == null) {
+      return Padding(padding: const EdgeInsets.only(top: 4), child: label);
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 4),
-      child: Text(
-        'Checkout: ${suggestion.darts.join('  ')}',
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-          color: Theme.of(context).colorScheme.primary,
-        ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(padding: const EdgeInsets.all(6), child: label),
       ),
     );
   }
