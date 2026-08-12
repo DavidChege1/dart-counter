@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../logic/ui_scale.dart';
+import 'calculator_dialog.dart';
 
 /// Scoring entry for a turn. Quick-score buttons submit the moment they're
 /// tapped, since most turns land on one of them — the digit grid below is
@@ -74,9 +75,23 @@ class _ScoreKeypadState extends State<ScoreKeypad> {
           ],
         ),
         const SizedBox(height: 20),
-        Text(
-          'Or enter a different score',
-          style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.outline),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              'Or enter a different score',
+              style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.outline),
+            ),
+            IconButton(
+              onPressed: () async {
+                final result = await showCalculatorDialog(context);
+                if (result != null) setState(() => _input = result.toString());
+              },
+              icon: const Icon(Icons.calculate_outlined),
+              tooltip: 'Calculator',
+              visualDensity: VisualDensity.compact,
+            ),
+          ],
         ),
         const SizedBox(height: 4),
         Text(_input.isEmpty ? '0' : _input, style: theme.textTheme.headlineSmall),

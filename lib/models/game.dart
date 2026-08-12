@@ -209,6 +209,30 @@ class DartGame {
     );
   }
 
+  /// Jumps straight to [targetIndex], silently recording a 0-score turn for
+  /// every player skipped over — for when they missed and nobody bothered
+  /// entering it. Bypasses the double-in confirmation flow entirely, since a
+  /// missed turn never opens a player and shouldn't need a "hit a double?"
+  /// prompt just to skip past someone.
+  void skipToPlayer(int targetIndex) {
+    if (targetIndex < 0 || targetIndex >= players.length) {
+      throw ArgumentError('Invalid player index: $targetIndex');
+    }
+    if (_pendingScore != null || _pendingOpenScore != null) {
+      throw StateError('Resolve the pending confirmation first');
+    }
+    while (currentPlayerIndex != targetIndex) {
+      final score = currentPlayer.score;
+      _finishTurn(
+        bust: false,
+        scored: 0,
+        scoreBefore: score,
+        scoreAfter: score,
+        hadOpenedBefore: currentPlayer.hasOpened,
+      );
+    }
+  }
+
   /// Reverts the most recent completed turn (bust or not) and returns
   /// control to the player who took it. No-op if there is no history.
   void undoLastTurn() {

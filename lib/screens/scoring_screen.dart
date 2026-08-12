@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../logic/checkout_calculator.dart';
 import '../logic/ui_scale.dart';
@@ -17,6 +18,18 @@ class ScoringScreen extends StatefulWidget {
 }
 
 class _ScoringScreenState extends State<ScoringScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WakelockPlus.enable();
+  }
+
+  @override
+  void dispose() {
+    WakelockPlus.disable();
+    super.dispose();
+  }
+
   Future<void> _handleSubmit(int scored) async {
     final notifier = context.read<GameNotifier>();
     var result = notifier.applyTurnScore(scored);
@@ -77,6 +90,13 @@ class _ScoringScreenState extends State<ScoringScreen> {
     }
   }
 
+  bool _canSkipTo(DartGame game, int index) {
+    return !game.isGameOver &&
+        !game.awaitingCheckoutConfirmation &&
+        !game.awaitingDoubleInConfirmation &&
+        index != game.currentPlayerIndex;
+  }
+
   void _handleNewGame() {
     context.read<GameNotifier>().endGame();
     Navigator.of(context).popUntil((route) => route.isFirst);
@@ -100,7 +120,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
+        child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
@@ -119,14 +139,31 @@ class _ScoringScreenState extends State<ScoringScreen> {
                       isActive: !game.isGameOver && i == game.currentPlayerIndex,
                       playerCount: game.players.length,
                       needsToOpen: game.doubleIn && !game.players[i].hasOpened,
+                      onTap: _canSkipTo(game, i) ? () => notifier.skipToPlayer(i) : null,
                     ),
                 ],
               ),
-              const SizedBox(height: 16),
-              if (game.isGameOver)
-                _GameOverPanel(winnerName: game.winner.name, onNewGame: _handleNewGame)
-              else
-                _ActiveTurnPanel(game: game, onSubmit: _handleSubmit),
+              const SizedBox(height: 12),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    // GridView/Wrap below need a bounded width to lay out,
+                    // which FittedBox alone won't give them (it measures its
+                    // child under unbounded constraints) — so pin the width
+                    // explicitly to what's actually available here, and let
+                    // FittedBox only shrink it if it's too tall to fit.
+                    return FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(
+                        width: constraints.maxWidth,
+                        child: game.isGameOver
+                            ? _GameOverPanel(winnerName: game.winner.name, onNewGame: _handleNewGame)
+                            : _ActiveTurnPanel(game: game, onSubmit: _handleSubmit),
+                      ),
+                    );
+                  },
+                ),
+              ),
             ],
           ),
         ),

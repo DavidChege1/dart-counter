@@ -37,6 +37,11 @@ class GameNotifier extends ChangeNotifier {
     return result;
   }
 
+  void skipToPlayer(int index) {
+    _game!.skipToPlayer(index);
+    notifyListeners();
+  }
+
   void undoLastTurn() {
     _game!.undoLastTurn();
     notifyListeners();

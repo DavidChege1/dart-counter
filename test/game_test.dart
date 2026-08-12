@@ -220,4 +220,76 @@ void main() {
       expect(() => game.confirmDoubleIn(true), throwsStateError);
     });
   });
+
+  group('skipToPlayer', () {
+    test('records a 0-score turn for each player skipped over', () {
+      final game = DartGame(mode: GameMode.x501, playerNames: ['Alice', 'Bob', 'Carol']);
+      game.skipToPlayer(2);
+
+      expect(game.currentPlayerIndex, 2);
+      expect(game.players[0].score, 501, reason: 'skipped players keep their score');
+      expect(game.players[1].score, 501);
+      expect(game.players[0].turnHistory, [0]);
+      expect(game.players[1].turnHistory, [0]);
+      expect(game.players[2].turnHistory, isEmpty, reason: 'the target player has not gone yet');
+    });
+
+    test('wraps around to reach an earlier player next round', () {
+      final game = DartGame(mode: GameMode.x501, playerNames: ['Alice', 'Bob', 'Carol']);
+      game.skipToPlayer(1); // Alice misses
+      game.applyTurnScore(60); // Bob scores, now Carol's turn
+      game.skipToPlayer(1); // Carol misses, wraps past Alice to Bob
+
+      expect(game.currentPlayerIndex, 1);
+      expect(game.players[2].turnHistory, [0]);
+      expect(game.players[0].turnHistory, [0, 0]);
+    });
+
+    test('tapping the current player is a no-op', () {
+      final game = DartGame(mode: GameMode.x501, playerNames: ['Alice', 'Bob']);
+      game.skipToPlayer(0);
+
+      expect(game.currentPlayerIndex, 0);
+      expect(game.players[0].turnHistory, isEmpty);
+    });
+
+    test('does not trigger a double-in confirmation for skipped players', () {
+      final game = DartGame(mode: GameMode.x501, playerNames: ['Alice', 'Bob', 'Carol'], doubleIn: true);
+      game.skipToPlayer(2);
+
+      expect(game.awaitingDoubleInConfirmation, isFalse);
+      expect(game.players[0].hasOpened, isFalse);
+      expect(game.players[1].hasOpened, isFalse);
+      expect(game.currentPlayerIndex, 2);
+    });
+
+    test('undoLastTurn reverses one skip at a time', () {
+      final game = DartGame(mode: GameMode.x501, playerNames: ['Alice', 'Bob', 'Carol']);
+      game.skipToPlayer(2);
+
+      game.undoLastTurn();
+      expect(game.currentPlayerIndex, 1);
+
+      game.undoLastTurn();
+      expect(game.currentPlayerIndex, 0);
+    });
+
+    test('throws for an out-of-range index', () {
+      final game = DartGame(mode: GameMode.x501, playerNames: ['Alice', 'Bob']);
+      expect(() => game.skipToPlayer(5), throwsArgumentError);
+      expect(() => game.skipToPlayer(-1), throwsArgumentError);
+    });
+
+    test('throws while a checkout confirmation is pending', () {
+      final game = driveAliceTo(40);
+      game.applyTurnScore(40);
+      expect(() => game.skipToPlayer(1), throwsStateError);
+    });
+
+    test('throws while a double-in confirmation is pending', () {
+      final game = DartGame(mode: GameMode.x501, playerNames: ['Alice', 'Bob'], doubleIn: true);
+      game.applyTurnScore(60);
+      expect(() => game.skipToPlayer(1), throwsStateError);
+    });
+  });
 }

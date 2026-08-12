@@ -9,6 +9,11 @@ class PlayerScoreTile extends StatelessWidget {
   final int playerCount;
   final bool needsToOpen;
 
+  /// When set, tapping the tile jumps the game straight to this player,
+  /// recording a miss for anyone skipped over. Null disables the tap (e.g.
+  /// for the already-active player, or mid-confirmation).
+  final VoidCallback? onTap;
+
   const PlayerScoreTile({
     super.key,
     required this.name,
@@ -16,6 +21,7 @@ class PlayerScoreTile extends StatelessWidget {
     required this.isActive,
     required this.playerCount,
     this.needsToOpen = false,
+    this.onTap,
   });
 
   @override
@@ -25,45 +31,52 @@ class PlayerScoreTile extends StatelessWidget {
     final nameSize = (theme.textTheme.titleMedium?.fontSize ?? 16) * scale;
     final scoreSize = (theme.textTheme.titleLarge?.fontSize ?? 22) * scale;
 
-    return Container(
-      padding: EdgeInsets.symmetric(vertical: 10 * scale, horizontal: 14 * scale),
-      decoration: BoxDecoration(
-        color: isActive ? theme.colorScheme.primaryContainer : null,
+    return Material(
+      color: isActive ? theme.colorScheme.primaryContainer : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    name,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontSize: nameSize,
-                      fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+        child: Container(
+          padding: EdgeInsets.symmetric(vertical: 10 * scale, horizontal: 14 * scale),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: nameSize,
+                          fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (needsToOpen) ...[
+                      SizedBox(width: 6 * scale),
+                      Icon(Icons.lock_outline, size: 16 * scale, color: theme.colorScheme.error),
+                    ],
+                  ],
                 ),
-                if (needsToOpen) ...[
-                  SizedBox(width: 6 * scale),
-                  Icon(Icons.lock_outline, size: 16 * scale, color: theme.colorScheme.error),
-                ],
-              ],
-            ),
+              ),
+              Text(
+                '$score',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontSize: scoreSize,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
           ),
-          Text(
-            '$score',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontSize: scoreSize,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
