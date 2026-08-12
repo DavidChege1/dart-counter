@@ -7,5 +7,10 @@ class Player {
   bool hasOpened;
   final List<int> turnHistory = [];
 
+  /// How many turns this player has busted, kept alongside [turnHistory]
+  /// (which only records non-bust totals) so stats can compute a true
+  /// per-turn average that counts every turn actually thrown.
+  int bustCount = 0;
+
   Player({required this.name, required this.score, this.hasOpened = true});
 }

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/game.dart';
 import '../state/game_provider.dart';
+import 'history_screen.dart';
 import 'scoring_screen.dart';
 
 class SetupScreen extends StatefulWidget {
@@ -51,7 +52,7 @@ class _SetupScreenState extends State<SetupScreen> {
     showAboutDialog(
       context: context,
       applicationName: 'Dart Counter',
-      applicationVersion: '1.0.0',
+      applicationVersion: '1.1.0',
       applicationIcon: const SizedBox(
         width: 48,
         height: 48,
@@ -67,6 +68,13 @@ class _SetupScreenState extends State<SetupScreen> {
       appBar: AppBar(
         title: const Text('Dart Counter'),
         actions: [
+          IconButton(
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const HistoryScreen())),
+            icon: const Icon(Icons.history),
+            tooltip: 'History',
+          ),
           IconButton(
             onPressed: _showAbout,
             icon: const Icon(Icons.info_outline),

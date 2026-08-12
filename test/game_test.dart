@@ -58,6 +58,7 @@ void main() {
       expect(bustResult.isBust, isTrue);
       expect(game.players[0].score, 141, reason: 'bust must not change score');
       expect(game.currentPlayerIndex, 1, reason: 'turn still passes after a bust');
+      expect(game.players[0].bustCount, 1);
     });
 
     test('remaining exactly 1 under double-out is always a bust', () {
@@ -70,6 +71,7 @@ void main() {
 
       expect(result.isBust, isTrue);
       expect(game.players[0].score, 141);
+      expect(game.players[0].bustCount, 1);
     });
   });
 
@@ -119,11 +121,13 @@ void main() {
       final bustResult = game.applyTurnScore(60); // Alice: 41 - 60 < 0
       expect(bustResult.isBust, isTrue);
       expect(game.players[0].score, 41);
+      expect(game.players[0].bustCount, 1);
 
       game.undoLastTurn();
 
       expect(game.currentPlayerIndex, 0);
       expect(game.players[0].score, 41);
+      expect(game.players[0].bustCount, 0, reason: 'undo must revert the bust count too');
     });
   });
 

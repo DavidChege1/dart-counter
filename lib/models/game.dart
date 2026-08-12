@@ -243,6 +243,8 @@ class DartGame {
     if (!record.wasBust) {
       players[record.playerIndex].score = record.scoreBefore;
       players[record.playerIndex].turnHistory.removeLast();
+    } else {
+      players[record.playerIndex].bustCount--;
     }
   }
 
@@ -266,6 +268,8 @@ class DartGame {
     if (!bust) {
       players[playerIndex].score = scoreAfter;
       players[playerIndex].turnHistory.add(scored);
+    } else {
+      players[playerIndex].bustCount++;
     }
 
     final isCheckout = !bust && scoreAfter == 0;
