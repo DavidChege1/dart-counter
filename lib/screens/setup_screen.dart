@@ -47,10 +47,33 @@ class _SetupScreenState extends State<SetupScreen> {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ScoringScreen()));
   }
 
+  void _showAbout() {
+    showAboutDialog(
+      context: context,
+      applicationName: 'Dart Counter',
+      applicationVersion: '1.0.0',
+      applicationIcon: const SizedBox(
+        width: 48,
+        height: 48,
+        child: Image(image: AssetImage('assets/icon/icon.png')),
+      ),
+      applicationLegalese: 'Developed by David Chege',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Dart Counter')),
+      appBar: AppBar(
+        title: const Text('Dart Counter'),
+        actions: [
+          IconButton(
+            onPressed: _showAbout,
+            icon: const Icon(Icons.info_outline),
+            tooltip: 'About',
+          ),
+        ],
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
