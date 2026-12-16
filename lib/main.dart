@@ -6,6 +6,7 @@ import 'screens/setup_screen.dart';
 import 'state/game_provider.dart';
 import 'state/history_store.dart';
 import 'state/voice_choice.dart';
+import 'theme.dart';
 import 'voice/speech_listener.dart';
 
 void main() {
@@ -24,11 +25,6 @@ class DartCounterApp extends StatelessWidget {
 
   const DartCounterApp({super.key, required this.history, required this.voice});
 
-  static ThemeData _theme(Brightness brightness) => ThemeData(
-    colorScheme: ColorScheme.fromSeed(seedColor: Colors.red, brightness: brightness),
-    useMaterial3: true,
-  );
-
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
@@ -40,8 +36,8 @@ class DartCounterApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Dart Counter',
         // Follows the phone's light or dark setting.
-        theme: _theme(Brightness.light),
-        darkTheme: _theme(Brightness.dark),
+        theme: DartTheme.light,
+        darkTheme: DartTheme.dark,
         home: const SetupScreen(),
       ),
     );

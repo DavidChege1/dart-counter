@@ -15,19 +15,25 @@ class CheckoutDisplay extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!suggestion.isPossible) return const SizedBox(height: 24);
     final theme = Theme.of(context);
-    final label = Text(
-      'Checkout: ${suggestion.darts.join('  ')}',
-      style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary),
-    );
-    if (onTap == null) {
-      return Padding(padding: const EdgeInsets.only(top: 4), child: label);
-    }
+    final radius = BorderRadius.circular(20);
     return Padding(
       padding: const EdgeInsets.only(top: 4),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(padding: const EdgeInsets.all(6), child: label),
+      child: Material(
+        color: theme.colorScheme.tertiaryContainer,
+        borderRadius: radius,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Text(
+              'Checkout: ${suggestion.darts.join('  ')}',
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: theme.colorScheme.onTertiaryContainer,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -161,8 +161,8 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
       children: [
         CircleAvatar(
           radius: 40,
-          backgroundColor: theme.colorScheme.primary,
-          child: Icon(Icons.mic, size: 40, color: theme.colorScheme.onPrimary),
+          backgroundColor: theme.colorScheme.primaryContainer,
+          child: Icon(Icons.mic, size: 40, color: theme.colorScheme.onPrimaryContainer),
         ),
         const SizedBox(height: 16),
         Text(
@@ -233,7 +233,14 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: FilledButton(onPressed: _accept, child: const Text('Correct')),
+              child: FilledButton(
+                onPressed: _accept,
+                style: FilledButton.styleFrom(
+                  backgroundColor: theme.colorScheme.tertiaryContainer,
+                  foregroundColor: theme.colorScheme.onTertiaryContainer,
+                ),
+                child: const Text('Correct'),
+              ),
             ),
           ],
         ),

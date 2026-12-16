@@ -31,6 +31,8 @@ class PlayerScoreTile extends StatelessWidget {
     final nameSize = (theme.textTheme.titleMedium?.fontSize ?? 16) * scale;
     final scoreSize = (theme.textTheme.titleLarge?.fontSize ?? 22) * scale;
 
+    final textColor = isActive ? theme.colorScheme.onPrimaryContainer : theme.colorScheme.onSurface;
+
     return Material(
       color: isActive ? theme.colorScheme.primaryContainer : Colors.transparent,
       borderRadius: BorderRadius.circular(10),
@@ -55,6 +57,7 @@ class PlayerScoreTile extends StatelessWidget {
                         name,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium?.copyWith(
+                          color: textColor,
                           fontSize: nameSize,
                           fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
                         ),
@@ -62,7 +65,7 @@ class PlayerScoreTile extends StatelessWidget {
                     ),
                     if (needsToOpen) ...[
                       SizedBox(width: 6 * scale),
-                      Icon(Icons.lock_outline, size: 16 * scale, color: theme.colorScheme.error),
+                      Icon(Icons.lock_outline, size: 16 * scale, color: textColor),
                     ],
                   ],
                 ),
@@ -70,6 +73,7 @@ class PlayerScoreTile extends StatelessWidget {
               Text(
                 '$score',
                 style: theme.textTheme.titleLarge?.copyWith(
+                  color: textColor,
                   fontSize: scoreSize,
                   fontWeight: FontWeight.bold,
                 ),

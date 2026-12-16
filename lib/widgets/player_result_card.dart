@@ -34,7 +34,7 @@ class PlayerResultCard extends StatelessWidget {
                   player.isWinner ? 'Won' : '${player.finalScore} left',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: player.isWinner
-                        ? theme.colorScheme.primary
+                        ? theme.colorScheme.tertiary
                         : theme.colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.bold,
                   ),

@@ -92,9 +92,11 @@ class _WinsTab extends StatelessWidget {
       itemBuilder: (context, index) {
         final entry = entries[index];
         final leading = entry.rank == 1 && entry.wins > 0;
+        final onRed = leading ? theme.colorScheme.onPrimaryContainer : null;
         return Card(
           color: leading ? theme.colorScheme.primaryContainer : null,
           child: ListTile(
+            textColor: onRed,
             leading: SizedBox(
               width: 32,
               child: Center(
@@ -108,7 +110,10 @@ class _WinsTab extends StatelessWidget {
               '${count(entry.games, 'game')} played\n'
               'Average ${entry.average.toStringAsFixed(1)} · Best turn ${entry.bestTurn}',
             ),
-            trailing: Text(count(entry.wins, 'win'), style: theme.textTheme.titleMedium),
+            trailing: Text(
+              count(entry.wins, 'win'),
+              style: theme.textTheme.titleMedium?.copyWith(color: onRed),
+            ),
           ),
         );
       },

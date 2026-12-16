@@ -58,8 +58,7 @@ class _ScoreKeypadState extends State<ScoreKeypad> {
               style: OutlinedButton.styleFrom(
                 minimumSize: Size(72 * scale, 52 * scale),
                 textStyle: TextStyle(fontSize: quickFontSize),
-                foregroundColor: theme.colorScheme.error,
-                side: BorderSide(color: theme.colorScheme.error),
+                foregroundColor: theme.colorScheme.onSurface,
               ),
               child: const Text('Miss'),
             ),
@@ -67,6 +66,9 @@ class _ScoreKeypadState extends State<ScoreKeypad> {
               FilledButton(
                 onPressed: () => widget.onSubmit(value),
                 style: FilledButton.styleFrom(
+                  // Quiet, so the red stays on whose turn it is.
+                  backgroundColor: theme.colorScheme.secondaryContainer,
+                  foregroundColor: theme.colorScheme.onSecondaryContainer,
                   minimumSize: Size(64 * scale, 52 * scale),
                   textStyle: TextStyle(fontSize: quickFontSize),
                 ),
@@ -107,7 +109,7 @@ class _ScoreKeypadState extends State<ScoreKeypad> {
               _DigitButton(label: digit, onPressed: () => _appendDigit(digit)),
             IconButton(onPressed: _backspace, icon: const Icon(Icons.backspace_outlined)),
             _DigitButton(label: '0', onPressed: () => _appendDigit('0')),
-            FilledButton.tonal(onPressed: _submit, child: const Text('Enter')),
+            FilledButton(onPressed: _submit, child: const Text('Enter')),
           ],
         ),
       ],
@@ -125,6 +127,7 @@ class _DigitButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextButton(
       onPressed: onPressed,
+      style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
       child: Text(label, style: const TextStyle(fontSize: 20)),
     );
   }
