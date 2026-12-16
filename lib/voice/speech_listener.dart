@@ -25,6 +25,9 @@ class SpeechFailed extends SpeechOutcome {
 /// Listens for one short phrase at a time. An interface so the screens can be
 /// tested without a microphone, and so the recognizer can be swapped later.
 abstract class SpeechListener {
+  /// Does any slow loading ahead of time. False if it can't work here.
+  Future<bool> prepare();
+
   /// Asks for the microphone if needed, then listens until the speaker
   /// pauses. [onWords] gets the words so far, to show them live, and
   /// [onProcessing] is called if working out the words takes a moment more.
@@ -56,6 +59,10 @@ class PhoneSpeechListener implements SpeechListener {
   /// moment the microphone opens, which cuts off anyone still adding up.
   Timer? _silence;
   String? _english;
+
+  /// Nothing to load. Asking for the microphone waits until it's needed.
+  @override
+  Future<bool> prepare() async => true;
 
   @override
   Future<SpeechOutcome> listen({

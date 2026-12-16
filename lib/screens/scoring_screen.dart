@@ -26,6 +26,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
   void initState() {
     super.initState();
     WakelockPlus.enable();
+    context.read<VoiceChoice>().prepare();
   }
 
   @override

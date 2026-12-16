@@ -45,11 +45,15 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
 
   /// Counts up with each try, so a stopped one can't answer for the next.
   int _attempt = 0;
+  late SpeechListener _listener;
   bool _listening = false;
   bool _processing = false;
   String _words = '';
   VoiceCommand? _command;
   String? _message;
+
+  /// The offline recognizer failed, so the phone's own took over.
+  bool _fellBack = false;
 
   @override
   void initState() {
@@ -59,13 +63,15 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
 
   @override
   void dispose() {
-    widget.voice.listener.cancel();
+    _listener.cancel();
     _countdown.dispose();
     super.dispose();
   }
 
   Future<void> _listen() async {
     final attempt = ++_attempt;
+    final engine = widget.voice.engine;
+    _listener = widget.voice.listener;
     _countdown.reset();
     setState(() {
       _listening = true;
@@ -74,7 +80,7 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
       _command = null;
       _message = null;
     });
-    final outcome = await widget.voice.listener.listen(
+    final outcome = await _listener.listen(
       onWords: (words) {
         if (mounted && attempt == _attempt) setState(() => _words = words);
       },
@@ -83,6 +89,13 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
       },
     );
     if (!mounted || attempt != _attempt) return;
+    if (engine == VoiceEngine.offline &&
+        outcome is SpeechFailed &&
+        outcome.problem == SpeechProblem.unavailable) {
+      widget.voice.fallBack();
+      _fellBack = true;
+      return _listen();
+    }
     setState(() {
       _listening = false;
       switch (outcome) {
@@ -111,6 +124,8 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
 
   Future<void> _choose(VoiceEngine engine) async {
     _attempt++; // Drops whatever the other one was hearing.
+    _fellBack = false;
+    await _listener.cancel();
     await widget.voice.choose(engine);
     if (mounted) await _listen();
   }
@@ -155,6 +170,14 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
           style: theme.textTheme.titleLarge,
         ),
         const SizedBox(height: 8),
+        if (_fellBack)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Offline voice didn\'t work, so this is your phone\'s own. Please say it again.',
+              textAlign: TextAlign.center,
+            ),
+          ),
         Text(
           _words.isEmpty ? 'Say "one forty", "40 plus 12" or "triple 20 plus 5"' : _words,
           textAlign: TextAlign.center,
@@ -162,7 +185,7 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
         ),
         const SizedBox(height: 24),
         FilledButton(
-          onPressed: _processing ? null : () => widget.voice.listener.finish(),
+          onPressed: _processing ? null : () => _listener.finish(),
           child: const Text('Done talking'),
         ),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),

@@ -61,12 +61,14 @@ class OfflineSpeechListener implements SpeechListener {
   static Future<Recognize> _loadBundledModel() async =>
       (await ScoreRecognizer.start(await VoiceModel.install())).recognize;
 
-  /// Loads the model ahead of time, so the first score isn't kept waiting.
-  Future<void> prepare() async {
+  @override
+  Future<bool> prepare() async {
     try {
       await _recognizer();
+      return true;
     } catch (e) {
       debugPrint('Offline voice is not ready: $e');
+      return false;
     }
   }
 

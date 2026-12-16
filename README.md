@@ -10,7 +10,7 @@ Built with [Flutter](https://flutter.dev), currently targeting Android.
 - **Double-out** finishing (must land the last dart on a double)
 - Optional **double-in** ("pub rules" — you must hit a double to open your score before points count)
 - Quick-score keypad with one-tap buttons for common turn totals, plus a **built-in calculator** for adding up individual dart values
-- **Voice scoring**: tap the microphone and say "one forty", "40 plus 12", "triple 20 plus 5", "miss", "bust" or "undo" (in English). Uses the phone's own speech recognizer, or an offline one you can switch to while it listens
+- **Voice scoring**: tap the microphone and say "one forty", "40 plus 12", "triple 20 plus 5", "miss", "bust" or "undo" (in English). Works offline. You can switch to the phone's own recognizer while it listens
 - Tap any player to jump straight to them, skipping missed turns without extra taps
 - Checkout suggestions, shown as a tappable one-tap finish
 - Undo the last turn
@@ -55,13 +55,13 @@ To develop against a local database instead, run `firebase emulators:start --onl
 
 ## Offline voice
 
-The offline recognizer uses a speech model that's too big for GitHub (131 MB). Fetch it once before building:
+Voice scoring uses a speech model inside the app. It's too big for GitHub (131 MB). Fetch it once before building:
 
 ```bash
 dart run tool/fetch_voice_model.dart
 ```
 
-Without it the app still builds, and voice scoring uses the phone's own recognizer. The model is Parakeet TDT-CTC 110M by NVIDIA ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), converted by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
+Without it, or on a phone that can't run it, voice scoring uses the phone's own recognizer. The model is Parakeet TDT-CTC 110M by NVIDIA ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), converted by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
 
 ## Running tests
 

@@ -25,7 +25,8 @@ String _savedGame(String winner, String loser) => jsonEncode(
 /// Answers each listen with the next scripted outcome.
 class FakeSpeech implements SpeechListener {
   final List<SpeechOutcome> script;
-  FakeSpeech(this.script);
+  final bool works;
+  FakeSpeech(this.script, {this.works = true});
 
   @override
   Future<SpeechOutcome> listen({
@@ -35,6 +36,9 @@ class FakeSpeech implements SpeechListener {
 
   @override
   Future<void> finish() async {}
+
+  @override
+  Future<bool> prepare() async => works;
 
   @override
   Future<void> cancel() async {}
@@ -230,14 +234,78 @@ void main() {
       expect(find.text('121'), findsNWidgets(2));
     });
 
+    test('starts on offline voice when it\'s included', () async {
+      SharedPreferences.setMockInitialValues({});
+      final voice = VoiceChoice(phone: FakeSpeech([]), offline: FakeSpeech([]));
+      await voice.load();
+      expect(voice.engine, VoiceEngine.offline);
+    });
+
+    test('keeps the phone\'s own recognizer once chosen', () async {
+      SharedPreferences.setMockInitialValues({});
+      final voice = VoiceChoice(phone: FakeSpeech([]), offline: FakeSpeech([]));
+      await voice.load();
+      await voice.choose(VoiceEngine.phone);
+      await voice.load();
+      expect(voice.engine, VoiceEngine.phone);
+    });
+
+    test('stops trying offline voice after two failed loads, until chosen again', () async {
+      SharedPreferences.setMockInitialValues({});
+      VoiceChoice open() =>
+          VoiceChoice(phone: FakeSpeech([]), offline: FakeSpeech([], works: false));
+      for (var i = 0; i < 2; i++) {
+        final voice = open();
+        await voice.load();
+        expect(voice.engine, VoiceEngine.offline);
+        await voice.prepare();
+        expect(voice.engine, VoiceEngine.phone);
+      }
+      final voice = open();
+      await voice.load();
+      expect(voice.engine, VoiceEngine.phone);
+      await voice.choose(VoiceEngine.offline);
+      await voice.load();
+      expect(voice.engine, VoiceEngine.offline);
+    });
+
+    test('a good load clears earlier failures', () async {
+      SharedPreferences.setMockInitialValues({'voice_failed_loads': 1});
+      final voice = VoiceChoice(phone: FakeSpeech([]), offline: FakeSpeech([]));
+      await voice.load();
+      await voice.prepare();
+      expect((await SharedPreferences.getInstance()).getInt('voice_failed_loads'), 0);
+    });
+
+    testWidgets('falls back to the phone\'s own while listening', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'last_lineup': ['Dad', 'Mum'],
+      });
+      final voice = VoiceChoice(
+        phone: FakeSpeech([const SpeechHeard(['26'])]),
+        offline: FakeSpeech([const SpeechFailed(SpeechProblem.unavailable)]),
+      );
+      await voice.load();
+      await openApp(tester, voice: voice);
+      await tester.tap(find.text('Start Game'));
+      await tester.pumpAndSettle();
+      await tapMic(tester);
+      await tester.pumpAndSettle();
+
+      expect(voice.engine, VoiceEngine.phone);
+      expect(find.text('475'), findsOneWidget); // 501 - 26
+    });
+
     testWidgets('switches to the offline recognizer and remembers it', (tester) async {
       SharedPreferences.setMockInitialValues({
         'last_lineup': ['Dad', 'Mum'],
+        'voice_engine': 'phone',
       });
       final voice = VoiceChoice(
         phone: FakeSpeech([const SpeechFailed(SpeechProblem.noInternet)]),
         offline: FakeSpeech([const SpeechHeard(['26'])]),
       );
+      await voice.load();
       await openApp(tester, voice: voice);
       await tester.tap(find.text('Start Game'));
       await tester.pumpAndSettle();
