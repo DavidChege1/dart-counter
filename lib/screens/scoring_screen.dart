@@ -133,6 +133,25 @@ class _ScoringScreenState extends State<ScoringScreen> {
         index != game.currentPlayerIndex;
   }
 
+  Future<void> _confirmLeave() async {
+    final navigator = Navigator.of(context);
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Leave this game?'),
+        content: const Text('You can continue it from the start screen.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep playing'),
+          ),
+          TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Leave')),
+        ],
+      ),
+    );
+    if (leave == true) navigator.pop();
+  }
+
   void _handleNewGame() {
     context.read<GameNotifier>().endGame();
     Navigator.of(context).popUntil((route) => route.isFirst);
@@ -145,9 +164,24 @@ class _ScoringScreenState extends State<ScoringScreen> {
     if (game == null) return const SizedBox.shrink();
 
     if (game.isGameOver) {
-      return GameOverScreen(game: game, onRematch: notifier.rematch, onNewGame: _handleNewGame);
+      return GameOverScreen(
+        game: game,
+        onRematch: notifier.rematch,
+        onNewGame: _handleNewGame,
+        onUndo: notifier.undoLastTurn,
+      );
     }
 
+    return PopScope(
+      canPop: !game.hasStarted,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: _buildGame(context, notifier, game),
+    );
+  }
+
+  Widget _buildGame(BuildContext context, GameNotifier notifier, DartGame game) {
     return Scaffold(
       appBar: AppBar(
         title: Text(game.mode.label),

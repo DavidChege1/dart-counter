@@ -10,11 +10,15 @@ class GameOverScreen extends StatelessWidget {
   final VoidCallback onRematch;
   final VoidCallback onNewGame;
 
+  /// Takes back the winning turn, for a win confirmed by mistake.
+  final VoidCallback onUndo;
+
   const GameOverScreen({
     super.key,
     required this.game,
     required this.onRematch,
     required this.onNewGame,
+    required this.onUndo,
   });
 
   @override
@@ -71,6 +75,11 @@ class GameOverScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     OutlinedButton(onPressed: onNewGame, child: const Text('New game')),
+                    TextButton.icon(
+                      onPressed: onUndo,
+                      icon: const Icon(Icons.undo),
+                      label: const Text('Undo this win'),
+                    ),
                   ],
                 ),
               ),

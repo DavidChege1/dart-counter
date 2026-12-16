@@ -13,7 +13,8 @@ Built with [Flutter](https://flutter.dev), currently targeting Android.
 - **Voice scoring**: tap the microphone and say "one forty", "40 plus 12", "triple 20 plus 5", "miss", "bust" or "undo" (in English). Works offline. You can switch to the phone's own recognizer while it listens
 - Tap any player to jump straight to them, skipping missed turns without extra taps
 - Checkout suggestions, shown as a tappable one-tap finish
-- Undo the last turn
+- Undo the last turn, even the winning one
+- An unfinished game is kept if the app closes, ready to continue
 - **Records**: a win table for everyone who has played, plus every past game with per-player stats
 - Remembers player names, and offers a rematch with the first throw passed on
 - Light and dark mode, following the phone's setting

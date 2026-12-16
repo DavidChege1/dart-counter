@@ -10,6 +10,7 @@ import '../state/history_store.dart';
 import '../state/lineup_repository.dart';
 import '../update/app_updater.dart';
 import '../widgets/group_picker.dart';
+import '../widgets/unfinished_game_card.dart';
 import '../widgets/update_card.dart';
 import 'groups_screen.dart';
 import 'records_screen.dart';
@@ -92,7 +93,7 @@ class _SetupScreenState extends State<SetupScreen> {
     _addPlayer(name);
   }
 
-  void _startGame() {
+  Future<void> _startGame() async {
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     // Use the saved spelling, so "dad" adds to Dad's record.
     final history = context.read<HistoryStore>();
@@ -113,13 +114,20 @@ class _SetupScreenState extends State<SetupScreen> {
       names.add(name);
       lineup.add(typed.isEmpty ? '' : name);
     }
+    final notifier = context.read<GameNotifier>();
+    if (notifier.unfinished != null && !await confirmDiscard(context)) return;
+    if (!mounted) return;
     _lineup.save(lineup);
-    context.read<GameNotifier>().startGame(
+    notifier.startGame(
       mode: _mode,
       playerNames: names,
       doubleIn: _doubleIn,
       group: history.selected,
     );
+    _openGame();
+  }
+
+  void _openGame() {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ScoringScreen()));
   }
 
@@ -181,6 +189,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    UnfinishedGameCard(onContinue: _openGame),
                     const UpdateCard(),
                     Text('Game', style: titleStyle),
                     const SizedBox(height: 8),

@@ -50,6 +50,20 @@ class _TurnRecord {
     required this.wasBust,
     required this.hadOpenedBefore,
   });
+
+  Map<String, dynamic> toJson() => {
+    'player': playerIndex,
+    'scoreBefore': scoreBefore,
+    'bust': wasBust,
+    'openedBefore': hadOpenedBefore,
+  };
+
+  factory _TurnRecord.fromJson(Map<String, dynamic> json) => _TurnRecord(
+    playerIndex: json['player'] as int,
+    scoreBefore: json['scoreBefore'] as int,
+    wasBust: json['bust'] as bool,
+    hadOpenedBefore: json['openedBefore'] as bool,
+  );
 }
 
 /// Pure game-rules model for a single leg of darts. Has no Flutter
@@ -82,6 +96,52 @@ class DartGame {
       throw ArgumentError('A game needs at least 2 players');
     }
   }
+
+  /// Everything needed to carry on later. A turn still waiting for a
+  /// confirmation isn't part of it, so don't save in the middle of one.
+  Map<String, dynamic> toJson() => {
+    'mode': mode.name,
+    'doubleOut': doubleOut,
+    'doubleIn': doubleIn,
+    'currentPlayer': currentPlayerIndex,
+    'players': [
+      for (final p in players)
+        {
+          'name': p.name,
+          'score': p.score,
+          'hasOpened': p.hasOpened,
+          'turns': p.turnHistory,
+          'bustCount': p.bustCount,
+        },
+    ],
+    'history': [for (final turn in _history) turn.toJson()],
+  };
+
+  factory DartGame.fromJson(Map<String, dynamic> json) {
+    final saved = (json['players'] as List).cast<Map<String, dynamic>>();
+    final game = DartGame(
+      mode: GameMode.values.byName(json['mode'] as String),
+      playerNames: [for (final p in saved) p['name'] as String],
+      doubleOut: json['doubleOut'] as bool,
+      doubleIn: json['doubleIn'] as bool,
+    );
+    game.currentPlayerIndex = json['currentPlayer'] as int;
+    for (final (i, p) in saved.indexed) {
+      game.players[i]
+        ..score = p['score'] as int
+        ..hasOpened = p['hasOpened'] as bool
+        ..bustCount = p['bustCount'] as int
+        ..turnHistory.addAll((p['turns'] as List).cast<int>());
+    }
+    game._history.addAll([
+      for (final turn in json['history'] as List)
+        _TurnRecord.fromJson(turn as Map<String, dynamic>),
+    ]);
+    return game;
+  }
+
+  /// True once there is a turn to lose, or to undo.
+  bool get hasStarted => _history.isNotEmpty;
 
   Player get currentPlayer => players[currentPlayerIndex];
 
