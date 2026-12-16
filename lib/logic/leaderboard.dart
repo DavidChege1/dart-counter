@@ -43,9 +43,10 @@ List<LeaderboardEntry> buildLeaderboard(List<GameRecord> games) {
       t.name = tidyName(player.name);
       t.games++;
       if (player.isWinner) t.wins++;
-      t.points += player.turns.fold(0, (a, b) => a + b);
-      t.turns += player.turns.length + player.bustCount;
-      t.bestTurn = player.turns.fold(t.bestTurn, max);
+      final scored = player.totals;
+      t.points += scored.points;
+      t.turns += scored.turns + player.bustCount;
+      t.bestTurn = max(t.bestTurn, scored.best);
     }
   }
   final sorted = totals.values.toList()

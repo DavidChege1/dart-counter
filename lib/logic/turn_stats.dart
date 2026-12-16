@@ -16,13 +16,13 @@ class TurnStats {
   });
 
   factory TurnStats.from(PlayerResult result) {
-    final totalTurns = result.turns.length + result.bustCount;
-    final sum = result.turns.fold(0, (a, b) => a + b);
+    final totals = result.totals;
+    final totalTurns = totals.turns + result.bustCount;
     return TurnStats(
-      average: totalTurns == 0 ? 0 : sum / totalTurns,
-      highest: result.turns.isEmpty ? 0 : result.turns.reduce((a, b) => a > b ? a : b),
-      count180s: result.turns.where((t) => t == 180).length,
-      countTons: result.turns.where((t) => t >= 100).length,
+      average: totalTurns == 0 ? 0 : totals.points / totalTurns,
+      highest: totals.best,
+      count180s: totals.count180s,
+      countTons: totals.countTons,
     );
   }
 }
