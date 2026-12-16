@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../logic/voice_command.dart';
+import '../state/voice_choice.dart';
 import '../voice/speech_listener.dart';
 
 /// Listens for a turn and shows what was understood, then returns it. Returns
@@ -8,22 +9,22 @@ import '../voice/speech_listener.dart';
 /// and what they have left.
 Future<VoiceCommand?> showVoiceSheet(
   BuildContext context, {
-  required SpeechListener listener,
+  required VoiceChoice voice,
   required String playerName,
   required int score,
 }) => showModalBottomSheet<VoiceCommand>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (_) => _VoiceSheet(listener: listener, playerName: playerName, score: score),
+  builder: (_) => _VoiceSheet(voice: voice, playerName: playerName, score: score),
 );
 
 class _VoiceSheet extends StatefulWidget {
-  final SpeechListener listener;
+  final VoiceChoice voice;
   final String playerName;
   final int score;
 
-  const _VoiceSheet({required this.listener, required this.playerName, required this.score});
+  const _VoiceSheet({required this.voice, required this.playerName, required this.score});
 
   @override
   State<_VoiceSheet> createState() => _VoiceSheetState();
@@ -42,7 +43,10 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
           if (status == AnimationStatus.completed) _accept();
         });
 
+  /// Counts up with each try, so a stopped one can't answer for the next.
+  int _attempt = 0;
   bool _listening = false;
+  bool _processing = false;
   String _words = '';
   VoiceCommand? _command;
   String? _message;
@@ -55,25 +59,30 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
 
   @override
   void dispose() {
-    widget.listener.cancel();
+    widget.voice.listener.cancel();
     _countdown.dispose();
     super.dispose();
   }
 
   Future<void> _listen() async {
+    final attempt = ++_attempt;
     _countdown.reset();
     setState(() {
       _listening = true;
+      _processing = false;
       _words = '';
       _command = null;
       _message = null;
     });
-    final outcome = await widget.listener.listen(
+    final outcome = await widget.voice.listener.listen(
       onWords: (words) {
-        if (mounted) setState(() => _words = words);
+        if (mounted && attempt == _attempt) setState(() => _words = words);
+      },
+      onProcessing: () {
+        if (mounted && attempt == _attempt) setState(() => _processing = true);
       },
     );
-    if (!mounted) return;
+    if (!mounted || attempt != _attempt) return;
     setState(() {
       _listening = false;
       switch (outcome) {
@@ -98,6 +107,12 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
       }
     });
     if (_command != null) _countdown.forward();
+  }
+
+  Future<void> _choose(VoiceEngine engine) async {
+    _attempt++; // Drops whatever the other one was hearing.
+    await widget.voice.choose(engine);
+    if (mounted) await _listen();
   }
 
   void _accept() {
@@ -135,7 +150,10 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
           child: Icon(Icons.mic, size: 40, color: theme.colorScheme.onPrimary),
         ),
         const SizedBox(height: 16),
-        Text('Listening to ${widget.playerName}…', style: theme.textTheme.titleLarge),
+        Text(
+          _processing ? 'Working it out…' : 'Listening to ${widget.playerName}…',
+          style: theme.textTheme.titleLarge,
+        ),
         const SizedBox(height: 8),
         Text(
           _words.isEmpty ? 'Say "one forty", "40 plus 12" or "triple 20 plus 5"' : _words,
@@ -143,10 +161,27 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
           style: theme.textTheme.bodyLarge,
         ),
         const SizedBox(height: 24),
+        FilledButton(
+          onPressed: _processing ? null : () => widget.voice.listener.finish(),
+          child: const Text('Done talking'),
+        ),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        if (widget.voice.canChoose) _buildEngines(),
       ],
     );
   }
+
+  Widget _buildEngines() => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: SegmentedButton<VoiceEngine>(
+      segments: [
+        for (final engine in VoiceEngine.values)
+          ButtonSegment(value: engine, label: Text(engine.label)),
+      ],
+      selected: {widget.voice.engine},
+      onSelectionChanged: (chosen) => _choose(chosen.single),
+    ),
+  );
 
   Widget _buildUnderstood(BuildContext context, VoiceCommand command) {
     final theme = Theme.of(context);
@@ -203,6 +238,7 @@ class _VoiceSheetState extends State<_VoiceSheet> with SingleTickerProviderState
         const SizedBox(height: 24),
         FilledButton(onPressed: _listen, child: const Text('Try again')),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        if (widget.voice.canChoose) _buildEngines(),
       ],
     );
   }

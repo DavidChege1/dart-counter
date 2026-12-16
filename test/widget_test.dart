@@ -4,6 +4,7 @@ import 'package:dart_counter/main.dart';
 import 'package:dart_counter/models/game.dart';
 import 'package:dart_counter/models/game_record.dart';
 import 'package:dart_counter/state/history_store.dart';
+import 'package:dart_counter/state/voice_choice.dart';
 import 'package:dart_counter/voice/speech_listener.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,8 +28,13 @@ class FakeSpeech implements SpeechListener {
   FakeSpeech(this.script);
 
   @override
-  Future<SpeechOutcome> listen({required void Function(String) onWords}) async =>
-      script.removeAt(0);
+  Future<SpeechOutcome> listen({
+    required void Function(String) onWords,
+    void Function()? onProcessing,
+  }) async => script.removeAt(0);
+
+  @override
+  Future<void> finish() async {}
 
   @override
   Future<void> cancel() async {}
@@ -37,12 +43,15 @@ class FakeSpeech implements SpeechListener {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<void> openApp(WidgetTester tester, {List<SpeechOutcome> speech = const []}) async {
+  Future<void> openApp(WidgetTester tester, {
+    List<SpeechOutcome> speech = const [],
+    VoiceChoice? voice,
+  }) async {
     // A small phone.
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(DartCounterApp(history: HistoryStore(), speech: FakeSpeech([...speech])));
+    await tester.pumpWidget(DartCounterApp(history: HistoryStore(), voice: voice ?? VoiceChoice(phone: FakeSpeech([...speech]))));
     await tester.pumpAndSettle();
   }
 
@@ -219,6 +228,34 @@ void main() {
       await tapMic(tester);
       await tester.pumpAndSettle();
       expect(find.text('121'), findsNWidgets(2));
+    });
+
+    testWidgets('switches to the offline recognizer and remembers it', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'last_lineup': ['Dad', 'Mum'],
+      });
+      final voice = VoiceChoice(
+        phone: FakeSpeech([const SpeechFailed(SpeechProblem.noInternet)]),
+        offline: FakeSpeech([const SpeechHeard(['26'])]),
+      );
+      await openApp(tester, voice: voice);
+      await tester.tap(find.text('Start Game'));
+      await tester.pumpAndSettle();
+      await tapMic(tester);
+      await tester.tap(find.text('Offline'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('475'), findsOneWidget); // 501 - 26
+      final restarted = VoiceChoice(phone: FakeSpeech([]), offline: FakeSpeech([]));
+      await restarted.load();
+      expect(restarted.engine, VoiceEngine.offline);
+    });
+
+    testWidgets('offers no switch when the offline model isn\'t included', (tester) async {
+      await startGame(tester, const [SpeechFailed(SpeechProblem.nothingHeard)]);
+      await tapMic(tester);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('Offline'), findsNothing);
     });
 
     testWidgets('explains a missing microphone permission', (tester) async {

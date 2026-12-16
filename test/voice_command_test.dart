@@ -85,8 +85,28 @@ void main() {
     });
   });
 
+  group('common mishearings', () {
+    understands({
+      'Trible nineteen.': 57,
+      'travel nineteen': 57,
+      'Out of bull': 25,
+      'outer bowl': 25,
+      'Bill': 50,
+      'mess': 0,
+      'Bullsey.': 50,
+      'twenty plus bulls high': 70,
+      'No school.': 0,
+    });
+    test('of undo and bust', () {
+      expect(parseVoiceCommand(['Andu']), isA<UndoCommand>());
+      expect(parseVoiceCommand(['bus']), isA<BustCommand>());
+    });
+  });
+
   group('refuses what it isn\'t sure of', () {
     understands({
+      'pass me the ball': null,
+      'travel to nairobi': null,
       '': null,
       'hello': null,
       'pass me the darts': null,

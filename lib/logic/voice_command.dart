@@ -43,8 +43,9 @@ VoiceCommand? parseVoiceCommand(List<String> guesses) {
   return null;
 }
 
-const _undo = {'undo', 'undo that', 'undo last', 'undo last turn', 'go back'};
-const _bust = {'bust', 'busted', 'burst', 'bust it', 'i bust', 'its bust'};
+// Includes common mishearings of the same words.
+const _undo = {'undo', 'undue', 'andu', 'undoo', 'on do', 'undo that', 'undo last', 'undo last turn', 'go back'};
+const _bust = {'bust', 'bus', 'fust', 'busted', 'burst', 'bust it', 'i bust', 'its bust'};
 
 VoiceCommand? _parseOne(String heard) {
   final text = _normalize(heard);
@@ -72,6 +73,10 @@ String _normalize(String heard) => heard
     // Rejoin plurals such as "20 s" that the line above split.
     .replaceAllMapped(RegExp(r'(\d) s\b'), (m) => '${m[1]}s')
     .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+    .replaceAll(RegExp(r'\b(outer|out of) (bull|ball|bowl|bill)\b'), 'outer bull')
+    .replaceAll(RegExp(r'\b(ball|bowl|bill)\b'), 'bull')
+    .replaceAll(RegExp(r'\b(bullsey|bullse|bulls high)\b'), 'bullseye')
+    .replaceAll(RegExp(r'\bno school\b'), 'no score')
     .trim();
 
 class _Item {
@@ -94,7 +99,7 @@ class _ScoreParser {
     'plus', 'and', 'point', 'points', 'single', 's',
   };
 
-  static const _misses = {'miss', 'missed', 'zero', 'nothing', 'nil', 'none', '0'};
+  static const _misses = {'miss', 'missed', 'zero', 'nothing', 'nil', 'none', '0', 'mess'};
 
   static const _units = {
     'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
@@ -113,6 +118,8 @@ class _ScoreParser {
   static const _multipliers = {
     'double': 2, 'd': 2,
     'triple': 3, 'treble': 3, 'trouble': 3, 't': 3,
+    // Commonly misheard.
+    'trible': 3, 'tribal': 3, 'trebal': 3, 'trebull': 3, 'travel': 3,
   };
 
   bool get _atEnd => _pos >= _words.length;

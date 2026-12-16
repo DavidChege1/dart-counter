@@ -10,7 +10,7 @@ Built with [Flutter](https://flutter.dev), currently targeting Android.
 - **Double-out** finishing (must land the last dart on a double)
 - Optional **double-in** ("pub rules" — you must hit a double to open your score before points count)
 - Quick-score keypad with one-tap buttons for common turn totals, plus a **built-in calculator** for adding up individual dart values
-- **Voice scoring**: tap the microphone and say "one forty", "40 plus 12", "triple 20 plus 5", "miss", "bust" or "undo" (in English, using the phone's own speech recognizer)
+- **Voice scoring**: tap the microphone and say "one forty", "40 plus 12", "triple 20 plus 5", "miss", "bust" or "undo" (in English). Uses the phone's own speech recognizer, or an offline one you can switch to while it listens
 - Tap any player to jump straight to them, skipping missed turns without extra taps
 - Checkout suggestions, shown as a tappable one-tap finish
 - Undo the last turn
@@ -53,6 +53,16 @@ To set up the Firebase project (the free Spark plan is enough):
 
 To develop against a local database instead, run `firebase emulators:start --only firestore --project demo-dart-counter` and pass `--dart-define=FIRESTORE_EMULATOR=127.0.0.1:8080` along with placeholder values for the settings above.
 
+## Offline voice
+
+The offline recognizer uses a speech model that's too big for GitHub (131 MB). Fetch it once before building:
+
+```bash
+dart run tool/fetch_voice_model.dart
+```
+
+Without it the app still builds, and voice scoring uses the phone's own recognizer. The model is Parakeet TDT-CTC 110M by NVIDIA ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), converted by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
+
 ## Running tests
 
 ```bash
@@ -64,7 +74,7 @@ flutter test
 - `lib/models/` — pure Dart game rules (scoring, bust/checkout detection, double-in/double-out), no Flutter dependency
 - `lib/logic/` — checkout suggestion calculator and the calculator popup's expression evaluator
 - `lib/state/` — `Provider`-based state management wrapping the game model, plus the saved history and its family sync
-- `lib/voice/` — listening through the phone's speech recognizer; `lib/logic/voice_command.dart` turns the words into a score
+- `lib/voice/` — listening, through the phone's speech recognizer or the offline one; `lib/logic/voice_command.dart` turns the words into a score
 - `lib/cloud/` — family codes and the Firestore connection
 - `lib/screens/` and `lib/widgets/` — the UI
 

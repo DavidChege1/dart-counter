@@ -36,6 +36,13 @@ android {
     }
 }
 
+androidComponents {
+    // Only PC emulators use x86_64, and the speech libraries for it add 35 MB.
+    onVariants(selector().withBuildType("release")) {
+        it.packaging.jniLibs.excludes.add("lib/x86_64/**")
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

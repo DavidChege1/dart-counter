@@ -45,6 +45,10 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Offline speech model, too big for GitHub. Fetch with tool/fetch_voice_model.dart
+/assets/voice/*
+!/assets/voice/README.md
+
 # Firebase project details, see README
 /firebase_config.json
 google-services.json

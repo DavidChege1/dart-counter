@@ -7,9 +7,9 @@ import '../logic/ui_scale.dart';
 import '../logic/voice_command.dart';
 import '../models/game.dart';
 import '../state/game_provider.dart';
+import '../state/voice_choice.dart';
 import '../widgets/checkout_display.dart';
 import '../widgets/player_score_tile.dart';
-import '../voice/speech_listener.dart';
 import '../widgets/score_keypad.dart';
 import '../widgets/voice_sheet.dart';
 import 'game_over_screen.dart';
@@ -58,7 +58,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
     final player = notifier.game!.currentPlayer;
     final command = await showVoiceSheet(
       context,
-      listener: context.read<SpeechListener>(),
+      voice: context.read<VoiceChoice>(),
       playerName: player.name,
       score: player.score,
     );

@@ -26,8 +26,16 @@ class SpeechFailed extends SpeechOutcome {
 /// tested without a microphone, and so the recognizer can be swapped later.
 abstract class SpeechListener {
   /// Asks for the microphone if needed, then listens until the speaker
-  /// pauses. [onWords] gets the words so far, to show them live.
-  Future<SpeechOutcome> listen({required void Function(String words) onWords});
+  /// pauses. [onWords] gets the words so far, to show them live, and
+  /// [onProcessing] is called if working out the words takes a moment more.
+  Future<SpeechOutcome> listen({
+    required void Function(String words) onWords,
+    void Function()? onProcessing,
+  });
+
+  /// Stops waiting for a pause and uses what has been said so far. Helps when
+  /// other people are talking.
+  Future<void> finish();
 
   /// Stops straight away. Any [listen] still running ends with nothing heard.
   Future<void> cancel();
@@ -50,7 +58,10 @@ class PhoneSpeechListener implements SpeechListener {
   String? _english;
 
   @override
-  Future<SpeechOutcome> listen({required void Function(String words) onWords}) async {
+  Future<SpeechOutcome> listen({
+    required void Function(String words) onWords,
+    void Function()? onProcessing,
+  }) async {
     await cancel();
     final attempt = _current = Completer<SpeechOutcome>();
     _latest = const [];
@@ -97,6 +108,15 @@ class PhoneSpeechListener implements SpeechListener {
       if (_current == attempt) _finish(const SpeechFailed(SpeechProblem.unavailable));
     }
     return attempt.future;
+  }
+
+  @override
+  Future<void> finish() async {
+    if (_current == null || !_ready) return;
+    // With nothing heard yet, the phone may still have words on the way.
+    if (_latest.isEmpty) return _speech.stop();
+    _finishWithLatest();
+    await _speech.cancel();
   }
 
   @override

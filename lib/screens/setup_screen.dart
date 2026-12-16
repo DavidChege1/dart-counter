@@ -108,13 +108,16 @@ class _SetupScreenState extends State<SetupScreen> {
     showAboutDialog(
       context: context,
       applicationName: 'Dart Counter',
-      applicationVersion: '1.2.0',
+      applicationVersion: '1.3.0',
       applicationIcon: const SizedBox(
         width: 48,
         height: 48,
         child: Image(image: AssetImage('assets/icon/icon.png')),
       ),
-      applicationLegalese: 'Developed by David Chege',
+      applicationLegalese:
+          'Developed by David Chege\n\n'
+          'Offline voice uses Parakeet TDT-CTC 110M by NVIDIA (CC BY 4.0), '
+          'converted by the sherpa-onnx project.',
     );
   }
 

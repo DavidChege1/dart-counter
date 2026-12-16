@@ -135,6 +135,15 @@ void main() {
     await tester.pump(const Duration(seconds: 15));
   });
 
+  testWidgets('Done talking uses what was heard so far', (tester) async {
+    await start(tester);
+    phone.hear('41');
+    listener.finish();
+    await tester.pump();
+    expect(outcome, heard('41'));
+    await tester.pump(const Duration(seconds: 15));
+  });
+
   testWidgets('cancelling drops words that come in late', (tester) async {
     await start(tester);
     listener.cancel();

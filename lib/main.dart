@@ -5,6 +5,7 @@ import 'cloud/firestore_history.dart';
 import 'screens/setup_screen.dart';
 import 'state/game_provider.dart';
 import 'state/history_store.dart';
+import 'state/voice_choice.dart';
 import 'voice/speech_listener.dart';
 
 void main() {
@@ -12,16 +13,16 @@ void main() {
   runApp(
     DartCounterApp(
       history: HistoryStore(connectCloud: FirestoreHistory.connect),
-      speech: PhoneSpeechListener(),
+      voice: VoiceChoice(phone: PhoneSpeechListener())..load(),
     ),
   );
 }
 
 class DartCounterApp extends StatelessWidget {
   final HistoryStore history;
-  final SpeechListener speech;
+  final VoiceChoice voice;
 
-  const DartCounterApp({super.key, required this.history, required this.speech});
+  const DartCounterApp({super.key, required this.history, required this.voice});
 
   static ThemeData _theme(Brightness brightness) => ThemeData(
     colorScheme: ColorScheme.fromSeed(seedColor: Colors.red, brightness: brightness),
@@ -33,7 +34,7 @@ class DartCounterApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: history),
-        Provider.value(value: speech),
+        ChangeNotifierProvider.value(value: voice),
         ChangeNotifierProvider(create: (_) => GameNotifier(history)),
       ],
       child: MaterialApp(
