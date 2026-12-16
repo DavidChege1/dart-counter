@@ -40,6 +40,10 @@ Without `--dart-define-from-file` the app still works, but keeps all games on th
 
 The output APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
 
+## Signing
+
+Phones only accept an update that's signed with the same key as the app they already have. The key isn't in this repository: builds read it through `android/key.properties`, which has `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Without that file the app is signed with a debug key, which is fine for trying it out but not for sharing.
+
 ## Groups
 
 Games are always saved on the phone first, then synced to [Firebase Firestore](https://firebase.google.com/docs/firestore). One phone creates a group and gets a 16-character code; other phones join by entering it. Anyone with the code can see the group's games and add to them, so treat it like a password and keep a written copy.
