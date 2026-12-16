@@ -1,7 +1,10 @@
-/// A published version of the app, from GitHub's list of releases.
+/// A published version of the app, described by the `update.json` that
+/// `tool/prepare_release.dart` writes for each release.
 class Release {
   final String version;
-  final Uri apk;
+
+  /// The app's file name in the release.
+  final String apk;
   final int size;
 
   /// What the downloaded file must match, in hex.
@@ -14,23 +17,25 @@ class Release {
     required this.sha256,
   });
 
-  /// Null when the release has no Android app that can be checked.
-  static Release? fromGitHub(Map<String, dynamic> json) {
-    if (json['draft'] == true || json['prerelease'] == true) return null;
-    final version = (json['tag_name'] as String).replaceFirst(RegExp('^v'), '');
-    if (_numbers(version) == null) return null;
-    for (final asset in (json['assets'] as List).cast<Map<String, dynamic>>()) {
-      final digest = asset['digest'] as String? ?? '';
-      if (!(asset['name'] as String).endsWith('.apk') || !digest.startsWith('sha256:')) continue;
-      return Release(
-        version: version,
-        apk: Uri.parse(asset['browser_download_url'] as String),
-        size: asset['size'] as int,
-        sha256: digest.substring('sha256:'.length).toLowerCase(),
-      );
+  factory Release.fromJson(Map<String, dynamic> json) {
+    final release = Release(
+      version: json['version'] as String,
+      apk: json['apk'] as String,
+      size: json['size'] as int,
+      sha256: json['sha256'] as String,
+    );
+    if (_numbers(release.version) == null || !RegExp(r'^[\w.-]+\.apk$').hasMatch(release.apk)) {
+      throw const FormatException('not a release');
     }
-    return null;
+    return release;
   }
+
+  Map<String, dynamic> toJson() => {
+    'version': version,
+    'apk': apk,
+    'size': size,
+    'sha256': sha256,
+  };
 
   bool isNewerThan(String installed) {
     final mine = _numbers(version), theirs = _numbers(installed);

@@ -51,9 +51,10 @@ The app looks at this repository's latest [release](https://github.com/DavidCheg
 
 1. Raise both numbers of `version` in `pubspec.yaml`, such as `1.5.0+8` to `1.5.1+9`.
 2. Build it with the signing key and Firebase settings in place: `flutter build apk --release --target-platform android-arm,android-arm64 --dart-define-from-file=firebase_config.json`
-3. Create a release here with the tag `v1.5.1` and attach that one APK. Drafts and pre-releases aren't offered.
+3. Run `dart run tool/prepare_release.dart <folder>`. It puts the app and its `update.json` in that folder.
+4. Create a release here with the tag `v1.5.1` and attach both files. Drafts and pre-releases aren't offered.
 
-The app checks the download against the SHA-256 that GitHub publishes for it, and Android only installs it if the signature matches.
+The app checks the download against the SHA-256 in `update.json`, and Android only installs it if the signature matches.
 
 ## Groups
 

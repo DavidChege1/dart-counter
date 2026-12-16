@@ -12,9 +12,7 @@ final _apk = [for (var i = 0; i < 300000; i++) (i * 7) % 256];
 /// Stands in for GitHub.
 class _Server {
   final HttpServer _http;
-  String tag = 'v1.5.0';
   List<int> served = _apk;
-  String digest = 'sha256:${sha256.convert(_apk)}';
   int checks = 0;
   final ranges = <String?>[];
 
@@ -30,28 +28,27 @@ class _Server {
 
   static Future<_Server> start() async => _Server._(await HttpServer.bind('127.0.0.1', 0));
 
-  Uri get latest => Uri.parse('http://127.0.0.1:${_http.port}/latest');
+  Uri get releases => Uri.parse('http://127.0.0.1:${_http.port}/releases/');
   Future<void> stop() => _http.close(force: true);
 
   Future<void> _answer(HttpRequest request) async {
     final response = request.response;
-    if (request.uri.path == '/latest') {
+    if (request.uri.path == '/releases/latest/download/update.json') {
       checks++;
       response.write(
-        jsonEncode({
-          'tag_name': tag,
-          'draft': false,
-          'prerelease': false,
-          'assets': [
-            {
-              'name': 'app.apk',
-              'browser_download_url': '${latest.resolve('/app.apk')}',
-              'size': _apk.length,
-              'digest': digest,
-            },
-          ],
-        }),
+        jsonEncode(
+          Release(
+            version: '1.5.0',
+            apk: 'app.apk',
+            size: _apk.length,
+            sha256: '${sha256.convert(_apk)}',
+          ),
+        ),
       );
+      return response.close();
+    }
+    if (request.uri.path != '/releases/download/v1.5.0/app.apk') {
+      response.statusCode = HttpStatus.notFound;
       return response.close();
     }
     final range = request.headers.value('range');
@@ -85,7 +82,7 @@ void main() {
   late List<File> opened;
 
   AppUpdater updater({String installed = '1.4.2'}) => AppUpdater(
-    source: server.latest,
+    releases: server.releases,
     installedVersion: () async => installed,
     folder: () async => folder,
     openInstaller: (apk) async => opened.add(apk),
@@ -103,26 +100,23 @@ void main() {
   });
 
   test('versions compare as numbers', () {
-    Release release(String v) => Release(version: v, apk: Uri(), size: 1, sha256: '');
+    Release release(String v) => Release(version: v, apk: 'a.apk', size: 1, sha256: '');
     expect(release('1.10.0').isNewerThan('1.9.9'), isTrue);
     expect(release('2.0.0').isNewerThan('1.9.9'), isTrue);
     expect(release('1.4.2').isNewerThan('1.4.2'), isFalse);
     expect(release('1.1.0').isNewerThan('1.4.2'), isFalse);
   });
 
-  test('releases that can\'t be checked are ignored', () {
-    final good = {
-      'tag_name': 'v1.5.0',
-      'assets': [
-        {'name': 'a.apk', 'browser_download_url': 'https://x/a.apk', 'size': 1, 'digest': 'sha256:AB'},
-      ],
-    };
-    expect(Release.fromGitHub(good)!.sha256, 'ab');
-    expect(Release.fromGitHub({...good, 'prerelease': true}), isNull);
-    expect(Release.fromGitHub({...good, 'tag_name': 'nightly'}), isNull);
-    expect(Release.fromGitHub({...good, 'assets': <Map<String, dynamic>>[]}), isNull);
-    final noDigest = {'name': 'a.apk', 'browser_download_url': 'https://x/a.apk', 'size': 1};
-    expect(Release.fromGitHub({...good, 'assets': [noDigest]}), isNull);
+  test('a release file that makes no sense is refused', () {
+    const good = {'version': '1.5.0', 'apk': 'a.apk', 'size': 1, 'sha256': 'ab'};
+    expect(Release.fromJson(good).toJson(), good);
+    for (final bad in [
+      {...good, 'version': 'nightly'},
+      {...good, 'apk': '../../../other/a.apk'},
+      {...good, 'apk': 'https://example.com/a.apk'},
+    ]) {
+      expect(() => Release.fromJson(bad), throwsFormatException);
+    }
   });
 
   test('says nothing when this is the newest version', () async {
@@ -133,7 +127,7 @@ void main() {
 
   test('says nothing without internet, and looks again next time', () async {
     final app = updater();
-    final port = server.latest.port;
+    final port = server.releases.port;
     await server.stop();
     await app.check();
     expect(app.status, UpdateStatus.none);

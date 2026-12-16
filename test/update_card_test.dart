@@ -16,7 +16,7 @@ class _FakeUpdater extends AppUpdater {
   double get progress => 0.426;
   @override
   Release get release =>
-      Release(version: '1.5.0', apk: Uri(), size: 185 * 1024 * 1024, sha256: '');
+      Release(version: '1.5.0', apk: 'a.apk', size: 185 * 1024 * 1024, sha256: '');
   @override
   Future<void> download() async => calls.add('download');
   @override

@@ -17,15 +17,14 @@ enum UpdateStatus { none, available, downloading, ready, failed }
 /// installer. Android itself only accepts it if it's signed with the same key
 /// as this app.
 class AppUpdater extends ChangeNotifier {
-  static final _latest = Uri.https(
-    'api.github.com',
-    '/repos/DavidChege1/dart-counter/releases/latest',
-  );
+  // Plain file downloads. GitHub's API allows so few requests per internet
+  // address that phones sharing one, as many networks do, get turned away.
+  static final _github = Uri.https('github.com', '/DavidChege1/dart-counter/releases/');
   static const _installer = MethodChannel('dart_counter/update');
   static const _checkEvery = Duration(hours: 6);
   static const _patience = Duration(seconds: 30);
 
-  final Uri _source;
+  final Uri _releases;
   final Future<String> Function() _installedVersion;
   final Future<Directory> Function() _folder;
   final Future<void> Function(File apk) _openInstaller;
@@ -38,11 +37,11 @@ class AppUpdater extends ChangeNotifier {
   HttpClient? _downloading;
 
   AppUpdater({
-    Uri? source,
+    Uri? releases,
     Future<String> Function()? installedVersion,
     Future<Directory> Function()? folder,
     Future<void> Function(File apk)? openInstaller,
-  }) : _source = source ?? _latest,
+  }) : _releases = releases ?? _github,
        _installedVersion = installedVersion ?? _versionOfThisApp,
        _folder = folder ?? _cacheFolder,
        _openInstaller = openInstaller ?? _androidInstaller;
@@ -71,15 +70,14 @@ class AppUpdater extends ChangeNotifier {
     _checked = now;
     final client = HttpClient()..connectionTimeout = _patience;
     try {
-      final request = await client.getUrl(_source);
-      request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+      final request = await client.getUrl(_releases.resolve('latest/download/update.json'));
       final response = await request.close().timeout(_patience);
       if (response.statusCode != HttpStatus.ok) {
         throw HttpException('status ${response.statusCode}');
       }
       final body = await response.transform(utf8.decoder).join().timeout(_patience);
-      final found = Release.fromGitHub(jsonDecode(body) as Map<String, dynamic>);
-      final newer = found != null && found.isNewerThan(await _installedVersion());
+      final found = Release.fromJson(jsonDecode(body) as Map<String, dynamic>);
+      final newer = found.isNewerThan(await _installedVersion());
       await _tidy(keep: newer ? found : null);
       _release = newer ? found : null;
       _set(newer ? UpdateStatus.available : UpdateStatus.none);
@@ -131,7 +129,9 @@ class AppUpdater extends ChangeNotifier {
   Future<void> _fetch(HttpClient client, Release release, File apk) async {
     var done = await apk.exists() ? await apk.length() : 0;
     if (done > release.size) done = 0;
-    final request = await client.getUrl(release.apk);
+    final request = await client.getUrl(
+      _releases.resolve('download/v${release.version}/${release.apk}'),
+    );
     if (done > 0) request.headers.set(HttpHeaders.rangeHeader, 'bytes=$done-');
     final response = await request.close().timeout(_patience);
     if (response.statusCode == HttpStatus.ok) {
