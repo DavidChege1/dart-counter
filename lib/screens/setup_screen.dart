@@ -115,7 +115,7 @@ class _SetupScreenState extends State<SetupScreen> {
     showAboutDialog(
       context: context,
       applicationName: 'Dart Counter',
-      applicationVersion: '1.4.1',
+      applicationVersion: '1.4.2',
       applicationIcon: const SizedBox(
         width: 48,
         height: 48,
