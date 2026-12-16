@@ -6,7 +6,8 @@ import '../models/game.dart';
 import '../state/game_provider.dart';
 import '../state/history_store.dart';
 import '../state/lineup_repository.dart';
-import 'family_screen.dart';
+import '../widgets/group_picker.dart';
+import 'groups_screen.dart';
 import 'records_screen.dart';
 import 'scoring_screen.dart';
 
@@ -82,8 +83,9 @@ class _SetupScreenState extends State<SetupScreen> {
   void _startGame() {
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     // Use the saved spelling, so "dad" adds to Dad's record.
+    final history = context.read<HistoryStore>();
     final saved = {
-      for (final name in knownPlayers(context.read<HistoryStore>().games)) playerKey(name): name,
+      for (final name in knownPlayers(history.gamesIn(history.selected))) playerKey(name): name,
     };
     final names = <String>[];
     final lineup = <String>[];
@@ -100,7 +102,12 @@ class _SetupScreenState extends State<SetupScreen> {
       lineup.add(typed.isEmpty ? '' : name);
     }
     _lineup.save(lineup);
-    context.read<GameNotifier>().startGame(mode: _mode, playerNames: names, doubleIn: _doubleIn);
+    context.read<GameNotifier>().startGame(
+      mode: _mode,
+      playerNames: names,
+      doubleIn: _doubleIn,
+      group: history.selected,
+    );
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ScoringScreen()));
   }
 
@@ -108,7 +115,7 @@ class _SetupScreenState extends State<SetupScreen> {
     showAboutDialog(
       context: context,
       applicationName: 'Dart Counter',
-      applicationVersion: '1.3.0',
+      applicationVersion: '1.4.0',
       applicationIcon: const SizedBox(
         width: 48,
         height: 48,
@@ -124,6 +131,7 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   Widget build(BuildContext context) {
     final titleStyle = Theme.of(context).textTheme.titleMedium;
+    final history = context.watch<HistoryStore>();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dart Counter'),
@@ -138,9 +146,9 @@ class _SetupScreenState extends State<SetupScreen> {
           IconButton(
             onPressed: () => Navigator.of(
               context,
-            ).push(MaterialPageRoute(builder: (_) => const FamilyScreen())),
+            ).push(MaterialPageRoute(builder: (_) => const GroupsScreen())),
             icon: const Icon(Icons.groups),
-            tooltip: 'Family',
+            tooltip: 'Groups',
           ),
           IconButton(
             onPressed: _showAbout,
@@ -176,10 +184,19 @@ class _SetupScreenState extends State<SetupScreen> {
                       value: _doubleIn,
                       onChanged: (value) => setState(() => _doubleIn = value),
                     ),
+                    if (history.groups.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      GroupPicker(
+                        label: 'Save to',
+                        groups: history.groups,
+                        selected: history.selected,
+                        onChanged: history.select,
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     Text('Players', style: titleStyle),
                     _buildPlayers(),
-                    _buildSavedPlayers(),
+                    _buildSavedPlayers(history),
                     TextButton.icon(
                       onPressed: _addPlayer,
                       icon: const Icon(Icons.add),
@@ -243,11 +260,11 @@ class _SetupScreenState extends State<SetupScreen> {
     );
   }
 
-  /// Everyone who has played before and isn't in this game yet.
-  Widget _buildSavedPlayers() {
+  /// Everyone who has played in this group and isn't in this game yet.
+  Widget _buildSavedPlayers(HistoryStore history) {
     final playing = {for (final c in _names) playerKey(c.text)};
     final others = [
-      for (final name in knownPlayers(context.watch<HistoryStore>().games))
+      for (final name in knownPlayers(history.gamesIn(history.selected)))
         if (!playing.contains(playerKey(name))) name,
     ];
     if (others.isEmpty) return const SizedBox(height: 8);

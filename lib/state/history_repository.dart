@@ -3,96 +3,174 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../cloud/cloud_history.dart';
+import '../models/dart_group.dart';
 import '../models/game_record.dart';
 
-/// This phone's own copy of the game history: one JSON string per game under
-/// a single SharedPreferences key. It is the source of truth for the UI, so
+/// A game saved on this phone, with what the app needs to know about it.
+class StoredGame {
+  final GameRecord record;
+
+  /// Code of the group it belongs to, or null if it's only on this phone.
+  final String? group;
+  final bool deleted;
+
+  /// Whether the group's history has this exact state.
+  final bool synced;
+
+  /// Hidden id of the phone that saved it. Null until it has been uploaded,
+  /// which means it was this one.
+  final String? savedBy;
+
+  const StoredGame(
+    this.record, {
+    this.group,
+    this.deleted = false,
+    this.synced = false,
+    this.savedBy,
+  });
+}
+
+/// This phone's own copy of every game: one JSON string per game under a
+/// single SharedPreferences key. It is the source of truth for the UI, so
 /// everything works offline; the cloud only ever adds to it.
 ///
-/// Each stored game carries two local flags next to its data: `synced` (the
-/// family history has this exact state) and `deleted`. Deleted games are
+/// Each stored game carries local fields next to its data: `group`, `synced`,
+/// `deleted` and `savedBy` (see [StoredGame]). A group's deleted games are
 /// hidden rather than removed, otherwise the next sync would bring them back.
 class HistoryRepository {
-  static const _key = 'game_history';
-  static const _familyKey = 'family_code';
+  static const _gamesKey = 'game_history';
+  static const _groupsKey = 'groups';
+  static const _selectedKey = 'selected_group';
 
   /// Every change is read-modify-write on one key, so they run one at a time.
   /// Without this, finishing a game mid-sync could lose it.
   Future<void> _queue = Future.value();
 
-  Future<List<GameRecord>> loadAll() async {
-    final games = <GameRecord>[];
+  /// Oldest first, including deleted ones.
+  Future<List<StoredGame>> loadAll() async {
+    final games = <StoredGame>[];
     for (final entry in await _read()) {
-      if (entry['deleted'] == true) continue;
-      final game = _tryParse(entry);
-      if (game != null) games.add(game);
+      final record = _tryParse(entry);
+      if (record == null) continue;
+      games.add(
+        StoredGame(
+          record,
+          group: entry['group'] as String?,
+          deleted: entry['deleted'] == true,
+          synced: entry['synced'] == true,
+          savedBy: entry['savedBy'] as String?,
+        ),
+      );
     }
-    return games..sort((a, b) => a.playedAt.compareTo(b.playedAt));
+    return games..sort((a, b) => a.record.playedAt.compareTo(b.record.playedAt));
   }
 
-  /// Games whose current state hasn't reached the family history yet.
-  Future<List<CloudGame>> loadPending() async {
-    final pending = <CloudGame>[];
-    for (final entry in await _read()) {
-      if (entry['synced'] == true) continue;
-      final game = _tryParse(entry);
-      if (game != null) pending.add(CloudGame(game, deleted: entry['deleted'] == true));
-    }
-    return pending;
-  }
+  Future<void> add(GameRecord record, {String? group}) =>
+      _update((entries) => entries.add({...record.toJson(), 'group': group}));
 
-  Future<void> add(GameRecord record) => _update((entries) => entries.add(record.toJson()));
+  Future<void> delete(String id, {String? group}) =>
+      _update((entries) => _deleteEntry(entries, id, group));
 
-  Future<void> delete(String id) => _update((entries) {
-    for (final entry in entries.where((e) => _idOf(e) == id)) {
-      entry['deleted'] = true;
-      entry['synced'] = false;
+  /// Moves games between groups, or on and off "this phone only" (null).
+  Future<void> move(Iterable<String> ids, {String? from, String? to}) => _update((entries) {
+    for (final id in ids.toList()) {
+      final game = _find(entries, id, from);
+      if (game == null || game['deleted'] == true) continue;
+      final moved = {...game, 'group': to, 'synced': false}..remove('savedBy');
+      // A group that deleted this game before would only delete it again.
+      if (_find(entries, id, to) != null) moved['id'] = GameRecord.newId();
+      _deleteEntry(entries, id, from);
+      entries.add(moved);
     }
   });
 
-  /// Records that the family history now holds [game] in this state. Ignored
+  /// Records that the group's history now holds [game] in this state. Ignored
   /// if the game was deleted here while the upload was still under way.
-  Future<void> markSynced(CloudGame game) => _update((entries) {
-    for (final entry in entries.where((e) => _idOf(e) == game.record.id)) {
-      if ((entry['deleted'] == true) == game.deleted) entry['synced'] = true;
-    }
+  Future<void> markSynced(CloudGame game, String group, String? savedBy) => _update((entries) {
+    final entry = _find(entries, game.record.id, group);
+    if (entry == null || (entry['deleted'] == true) != game.deleted) return;
+    entry['synced'] = true;
+    entry['savedBy'] ??= savedBy;
   });
 
-  /// Makes every game upload again, for when the phone joins a family.
-  Future<void> markAllPending() => _update((entries) {
+  /// Adds games from a group's history. A delete on either side wins, and
+  /// games the group doesn't have are always kept.
+  Future<void> mergeCloud(String group, List<CloudGame> cloudGames) => _update((entries) {
+    final inGroup = <String?, Map<String, dynamic>>{};
+    final onPhone = <String?, Map<String, dynamic>>{};
     for (final entry in entries) {
-      entry['synced'] = false;
+      if (entry['group'] == group) inGroup[_idOf(entry)] = entry;
+      if (entry['group'] == null) onPhone[_idOf(entry)] = entry;
     }
-  });
-
-  /// Adds games from the family history. A delete on either side wins, and
-  /// games that exist only on this phone are always kept.
-  Future<void> mergeCloud(List<CloudGame> cloudGames) => _update((entries) {
-    final byId = {for (final entry in entries) _idOf(entry): entry};
     for (final game in cloudGames) {
-      final local = byId[game.record.id];
+      var local = inGroup[game.record.id];
+      // Kept from an earlier stay in this group, so it isn't a second game.
+      if (local == null && !game.deleted) {
+        local = onPhone[game.record.id];
+        local?['group'] = group;
+      }
       if (local == null) {
-        entries.add({...game.record.toJson(), 'deleted': game.deleted, 'synced': true});
+        entries.add({
+          ...game.record.toJson(),
+          'group': group,
+          'deleted': game.deleted,
+          'synced': true,
+          'savedBy': game.savedBy,
+        });
       } else {
         final deletedHere = local['deleted'] == true;
         local['deleted'] = deletedHere || game.deleted;
         local['synced'] = !deletedHere || game.deleted;
+        local['savedBy'] = game.savedBy;
       }
     }
   });
 
-  Future<String?> loadFamilyCode() async =>
-      (await SharedPreferences.getInstance()).getString(_familyKey);
+  /// Forgets a group's games, but keeps the ones this phone saved, so leaving
+  /// a group can't lose them.
+  Future<void> detachGroup(String group, String? userId) => _update((entries) {
+    final kept = {
+      for (final entry in entries)
+        if (entry['group'] == null) _idOf(entry),
+    };
+    entries.removeWhere((entry) {
+      if (entry['group'] != group) return false;
+      final savedBy = entry['savedBy'];
+      // Without an id there's no telling whose they are, so keep them all.
+      final mine = userId == null || savedBy == null || savedBy == userId;
+      return !mine || entry['deleted'] == true || kept.contains(_idOf(entry));
+    });
+    for (final entry in entries.where((e) => e['group'] == group)) {
+      entry
+        ..['group'] = null
+        ..['synced'] = false
+        ..remove('savedBy');
+    }
+  });
 
-  Future<void> saveFamilyCode(String? code) async {
+  Future<List<DartGroup>> loadGroups() async => [
+    for (final raw in (await SharedPreferences.getInstance()).getStringList(_groupsKey) ?? const <String>[])
+      DartGroup.fromJson(jsonDecode(raw) as Map<String, dynamic>),
+  ];
+
+  Future<void> saveGroups(List<DartGroup> groups) async =>
+      (await SharedPreferences.getInstance()).setStringList(_groupsKey, [
+        for (final group in groups) jsonEncode(group.toJson()),
+      ]);
+
+  /// The group new games go to, or null for this phone only.
+  Future<String?> loadSelected() async =>
+      (await SharedPreferences.getInstance()).getString(_selectedKey);
+
+  Future<void> saveSelected(String? code) async {
     final prefs = await SharedPreferences.getInstance();
-    code == null ? await prefs.remove(_familyKey) : await prefs.setString(_familyKey, code);
+    code == null ? await prefs.remove(_selectedKey) : await prefs.setString(_selectedKey, code);
   }
 
   Future<List<Map<String, dynamic>>> _read() async {
     final prefs = await SharedPreferences.getInstance();
     return [
-      for (final raw in prefs.getStringList(_key) ?? const <String>[])
+      for (final raw in prefs.getStringList(_gamesKey) ?? const <String>[])
         jsonDecode(raw) as Map<String, dynamic>,
     ];
   }
@@ -102,10 +180,32 @@ class HistoryRepository {
       final entries = await _read();
       change(entries);
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(_key, [for (final entry in entries) jsonEncode(entry)]);
+      await prefs.setStringList(_gamesKey, [for (final entry in entries) jsonEncode(entry)]);
     });
     _queue = result.catchError((_) {});
     return result;
+  }
+
+  static Map<String, dynamic>? _find(
+    List<Map<String, dynamic>> entries,
+    String id,
+    String? group,
+  ) {
+    for (final entry in entries) {
+      if (entry['group'] == group && _idOf(entry) == id) return entry;
+    }
+    return null;
+  }
+
+  static void _deleteEntry(List<Map<String, dynamic>> entries, String id, String? group) {
+    final entry = _find(entries, id, group);
+    if (entry == null) return;
+    if (group == null) {
+      entries.remove(entry);
+    } else {
+      entry['deleted'] = true;
+      entry['synced'] = false;
+    }
   }
 
   static String? _idOf(Map<String, dynamic> entry) =>

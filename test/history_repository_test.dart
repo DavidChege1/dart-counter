@@ -33,7 +33,7 @@ void main() {
 
       final loaded = await repo.loadAll();
       expect(loaded.length, 1);
-      expect(loaded.first.players.first.name, 'Alice');
+      expect(loaded.first.record.players.first.name, 'Alice');
     });
 
     test('multiple adds accumulate in order', () async {
@@ -43,8 +43,8 @@ void main() {
 
       final loaded = await repo.loadAll();
       expect(loaded.length, 2);
-      expect(loaded[0].players.first.name, 'Alice');
-      expect(loaded[1].players.first.name, 'Bob');
+      expect(loaded[0].record.players.first.name, 'Alice');
+      expect(loaded[1].record.players.first.name, 'Bob');
     });
 
     test('loads games saved by v1.1.0, with an id that stays the same', () async {
@@ -54,8 +54,8 @@ void main() {
               '[{"name":"Alice","turns":[180],"bustCount":0,"finalScore":0,"isWinner":true}]}',
         ],
       });
-      final first = (await HistoryRepository().loadAll()).single;
-      final second = (await HistoryRepository().loadAll()).single;
+      final first = (await HistoryRepository().loadAll()).single.record;
+      final second = (await HistoryRepository().loadAll()).single.record;
 
       expect(first.playedAt, DateTime(2026, 8, 12, 10, 30, 0, 123, 456));
       expect(first.winner.name, 'Alice');

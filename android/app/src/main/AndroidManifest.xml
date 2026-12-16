@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- For the shared family history. -->
+    <!-- For the shared group histories. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- For saying scores out loud. The app still works on phones without a microphone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>

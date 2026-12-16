@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import 'package:dart_counter/cloud/cloud_history.dart';
 import 'package:dart_counter/main.dart';
+import 'package:dart_counter/models/dart_group.dart';
 import 'package:dart_counter/models/game.dart';
 import 'package:dart_counter/models/game_record.dart';
 import 'package:dart_counter/state/history_store.dart';
@@ -9,6 +11,8 @@ import 'package:dart_counter/voice/speech_listener.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_cloud.dart';
 
 String _savedGame(String winner, String loser) => jsonEncode(
   GameRecord(
@@ -50,12 +54,18 @@ void main() {
   Future<void> openApp(WidgetTester tester, {
     List<SpeechOutcome> speech = const [],
     VoiceChoice? voice,
+    HistoryStore? history,
   }) async {
     // A small phone.
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(DartCounterApp(history: HistoryStore(), voice: voice ?? VoiceChoice(phone: FakeSpeech([...speech]))));
+    await tester.pumpWidget(
+      DartCounterApp(
+        history: history ?? HistoryStore(),
+        voice: voice ?? VoiceChoice(phone: FakeSpeech([...speech])),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -330,6 +340,175 @@ void main() {
       await startGame(tester, const [SpeechFailed(SpeechProblem.noPermission)]);
       await tapMic(tester);
       expect(find.textContaining('needs the microphone'), findsOneWidget);
+    });
+  });
+
+  group('groups', () {
+    late FakeServer server;
+    setUp(() => server = FakeServer());
+
+    HistoryStore store([String phone = 'me']) =>
+        HistoryStore(connectCloud: () async => FakeCloud(server, phone));
+
+    testWidgets('without groups, nothing about them gets in the way', (tester) async {
+      await openApp(tester, history: store());
+      expect(find.text('Save to'), findsNothing);
+      await tester.tap(find.byTooltip('Records'));
+      await tester.pumpAndSettle();
+      expect(find.text('Show'), findsNothing);
+    });
+
+    testWidgets('create a group, share its code, choose old games and play in it', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'game_history': [_savedGame('Dad', 'Mum'), _savedGame('Guest', 'Sam')],
+        'last_lineup': ['Dad', 'Mum'],
+      });
+      final history = store();
+      await openApp(tester, history: history);
+      await tester.tap(find.byTooltip('Groups'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create a group'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      expect(find.text('Give the group a name.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Family');
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+
+      final code = history.groups.single.code;
+      expect(find.text('All games are saved to Family'), findsOneWidget);
+      expect(find.text('Copy code'), findsOneWidget);
+      expect(server.games[code], isEmpty);
+
+      await tester.tap(find.text('Add games from this phone'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dad beat Mum'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add 1 game'));
+      await tester.pumpAndSettle();
+      expect(server.games[code]!.length, 1);
+      expect(history.gamesIn(null).single.winner.name, 'Guest');
+      // The message would cover the Start Game button.
+      await tester.pump(const Duration(seconds: 3));
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('1 game'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Save to'), findsOneWidget);
+      expect(find.text('Family'), findsOneWidget);
+
+      await tester.tap(find.text('301'));
+      await tester.tap(find.text('Start Game'));
+      await tester.pumpAndSettle();
+      await winGame(tester);
+      await tester.tap(find.text('Rematch'));
+      await tester.pumpAndSettle();
+      await winGame(tester);
+      expect(server.games[code]!.length, 3);
+    });
+
+    testWidgets('records are kept apart for each group', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'game_history': [_savedGame('Guest', 'Sam')],
+      });
+      final history = store();
+      await openApp(tester, history: history);
+      final code = (await history.createGroup('Friends')).code;
+      await history.add(
+        GameRecord.fromJson(jsonDecode(_savedGame('Alice', 'Bob')) as Map<String, dynamic>),
+        group: code,
+      );
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ActionChip, 'Alice'), findsOneWidget);
+      expect(find.widgetWithText(ActionChip, 'Guest'), findsNothing);
+
+      await tester.tap(find.byTooltip('Records'));
+      await tester.pumpAndSettle();
+      expect(find.text('Alice'), findsOneWidget);
+      expect(find.text('Guest'), findsNothing);
+      await tester.tap(find.text('Friends'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('This phone only').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Guest'), findsOneWidget);
+      expect(find.text('Alice'), findsNothing);
+      expect(history.selected, code);
+    });
+
+    testWidgets('someone else\'s game has no delete or move button', (tester) async {
+      final game = GameRecord.fromJson(
+        jsonDecode(_savedGame('Zoe', 'Yan')) as Map<String, dynamic>,
+      );
+      const code = 'AAAABBBBCCCCDDDD';
+      server.groups[code] = const DartGroup(code: code, name: 'Friends', owner: 'other');
+      server.games[code] = {game.id: CloudGame(game, savedBy: 'other')};
+      final history = store();
+      await openApp(tester, history: history);
+      await tester.tap(find.byTooltip('Groups'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Join with a code'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'aaaa-bbbb-cccc-dddd');
+      await tester.tap(find.text('Join'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      Future<void> openFirstGame() async {
+        await tester.tap(find.byTooltip('Records'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Games'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(ListTile).last);
+        await tester.pumpAndSettle();
+      }
+
+      await openFirstGame();
+      expect(find.text('Zoe won'), findsOneWidget);
+      expect(find.byTooltip('Delete game'), findsNothing);
+      expect(find.byTooltip('Move game'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // My own game there can be moved out.
+      await history.delete(game.id, group: code);
+      await history.add(
+        GameRecord.fromJson(jsonDecode(_savedGame('Me', 'Yan')) as Map<String, dynamic>),
+        group: code,
+      );
+      await tester.pumpAndSettle();
+      await openFirstGame();
+      await tester.tap(find.byTooltip('Move game'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move to this phone only'));
+      await tester.pumpAndSettle();
+      expect(history.gamesIn(code), isEmpty);
+      expect(history.gamesIn(null).single.winner.name, 'Me');
+    });
+
+    testWidgets('leaving a group asks first, then goes back', (tester) async {
+      final history = store();
+      await openApp(tester, history: history);
+      await history.createGroup('Friends');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Groups'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Friends'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Leave group'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Leave'));
+      await tester.pumpAndSettle();
+      expect(history.groups, isEmpty);
+      expect(find.text('Create a group'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 

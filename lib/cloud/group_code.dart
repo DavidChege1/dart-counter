@@ -1,9 +1,9 @@
 import 'dart:math';
 
-/// The secret that gives a phone access to a family's history. Anyone who has
+/// The secret that gives a phone access to a group's history. Anyone who has
 /// it can read and add games, so it must be too long to guess: 16 characters
 /// from a 31-letter alphabet is about 79 bits.
-abstract final class FamilyCode {
+abstract final class GroupCode {
   static const length = 16;
 
   /// Leaves out 0/O and 1/I/L, which are easy to mix up when copying by hand.
@@ -17,7 +17,7 @@ abstract final class FamilyCode {
   }
 
   /// Cleans up a typed code (case, spaces and dashes don't matter). Returns
-  /// null if it can't be a family code.
+  /// null if it can't be a group code.
   static String? parse(String input) {
     final code = input.toUpperCase().replaceAll(RegExp(r'[\s-]'), '');
     final valid = code.length == length && code.split('').every(_alphabet.contains);

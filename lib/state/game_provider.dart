@@ -13,6 +13,9 @@ class GameNotifier extends ChangeNotifier {
   final HistoryStore _history;
   DartGame? _game;
 
+  /// Code of the group the result is saved to, or null for this phone only.
+  String? _group;
+
   GameNotifier(this._history);
 
   DartGame? get game => _game;
@@ -21,7 +24,9 @@ class GameNotifier extends ChangeNotifier {
     required GameMode mode,
     required List<String> playerNames,
     bool doubleIn = false,
+    String? group,
   }) {
+    _group = group;
     _game = DartGame(mode: mode, playerNames: playerNames, doubleIn: doubleIn);
     notifyListeners();
   }
@@ -35,6 +40,7 @@ class GameNotifier extends ChangeNotifier {
       mode: last.mode,
       playerNames: [...names.skip(1), names.first],
       doubleIn: last.doubleIn,
+      group: _group,
     );
   }
 
@@ -66,10 +72,10 @@ class GameNotifier extends ChangeNotifier {
   }
 
   /// Saves the finished leg to history the moment it's won. Fire-and-forget:
-  /// nothing in the UI needs to wait on the write or on the family sync.
+  /// nothing in the UI needs to wait on the write or on the group sync.
   void _maybePersist(TurnResult result) {
     if (result.isCheckout) {
-      unawaited(_history.add(GameRecord.fromGame(_game!)));
+      unawaited(_history.add(GameRecord.fromGame(_game!), group: _group));
     }
   }
 

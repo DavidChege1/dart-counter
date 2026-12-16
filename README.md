@@ -17,7 +17,7 @@ Built with [Flutter](https://flutter.dev), currently targeting Android.
 - **Records**: a win table for everyone who has played, plus every past game with per-player stats
 - Remembers player names, and offers a rematch with the first throw passed on
 - Light and dark mode, following the phone's setting
-- **Shared family history** — games are backed up to the cloud and shared between the family's phones, and still work offline
+- **Groups** — share games and a win table with your family, your friends, or both, each kept separate. Games are backed up to the cloud and still work offline. One-off games can stay on your phone only
 - Compact, scales automatically to fit any number of players and any screen size
 - Keeps the screen awake during a game
 
@@ -30,28 +30,31 @@ flutter pub get
 flutter run
 ```
 
-To build a release APK with the shared family history (see below):
+To build a release APK with groups (see below):
 
 ```bash
 flutter build apk --release --dart-define-from-file=firebase_config.json
 ```
 
-Without `--dart-define-from-file` the app still works, but keeps its history on the phone only.
+Without `--dart-define-from-file` the app still works, but keeps all games on the phone only.
 
 The output APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
 
-## Shared family history
+## Groups
 
-Games are always saved on the phone first, then synced to [Firebase Firestore](https://firebase.google.com/docs/firestore). One phone creates a family and gets a 16-character family code; other phones join by entering it. There are no accounts: the code is the key, so treat it like a password and keep a written copy.
+Games are always saved on the phone first, then synced to [Firebase Firestore](https://firebase.google.com/docs/firestore). One phone creates a group and gets a 16-character code; other phones join by entering it. Anyone with the code can see the group's games and add to them, so treat it like a password and keep a written copy.
+
+Nobody needs an account. Each phone gets a hidden id through Firebase's anonymous sign-in, and only the phone that saved a game, or the one that created the group, can delete it. Reinstalling the app gives the phone a new id. To give a group a new owner after that, change the `owner` field of its document in the Firebase console.
 
 To set up the Firebase project (the free Spark plan is enough):
 
 1. Create a project in the [Firebase console](https://console.firebase.google.com) and add a Firestore database in production mode.
 2. Publish the contents of `firestore.rules` under Firestore → Rules.
-3. Add an Android app with the package name `com.davenzyoka.dartcounter`.
-4. Copy `firebase_config.example.json` to `firebase_config.json` (ignored by git) and fill it in from the app's `google-services.json`: `project_id`, `mobilesdk_app_id`, `current_key` and `project_number`, in that order.
+3. Turn on the **Anonymous** provider under Authentication → Sign-in method.
+4. Add an Android app with the package name `com.davenzyoka.dartcounter`.
+5. Copy `firebase_config.example.json` to `firebase_config.json` (ignored by git) and fill it in from the app's `google-services.json`: `project_id`, `mobilesdk_app_id`, `current_key` and `project_number`, in that order.
 
-To develop against a local database instead, run `firebase emulators:start --only firestore --project demo-dart-counter` and pass `--dart-define=FIRESTORE_EMULATOR=127.0.0.1:8080` along with placeholder values for the settings above.
+To develop against a local database instead, run `firebase emulators:start --only firestore,auth --project demo-dart-counter` and pass `--dart-define=FIRESTORE_EMULATOR=127.0.0.1:8080 --dart-define=AUTH_EMULATOR=127.0.0.1:9099` along with placeholder values for the settings above.
 
 ## Offline voice
 
@@ -73,9 +76,9 @@ flutter test
 
 - `lib/models/` — pure Dart game rules (scoring, bust/checkout detection, double-in/double-out), no Flutter dependency
 - `lib/logic/` — checkout suggestion calculator and the calculator popup's expression evaluator
-- `lib/state/` — `Provider`-based state management wrapping the game model, plus the saved history and its family sync
+- `lib/state/` — `Provider`-based state management wrapping the game model, plus the saved history and its group sync
 - `lib/voice/` — listening, through the phone's speech recognizer or the offline one; `lib/logic/voice_command.dart` turns the words into a score
-- `lib/cloud/` — family codes and the Firestore connection
+- `lib/cloud/` — group codes and the Firebase connection
 - `lib/screens/` and `lib/widgets/` — the UI
 
 ## Author

@@ -63,11 +63,11 @@ class GameRecord {
     required this.mode,
     required this.doubleIn,
     required this.players,
-  }) : id = id ?? _newId();
+  }) : id = id ?? newId();
 
   static final _random = Random.secure();
 
-  static String _newId() => [
+  static String newId() => [
     for (var i = 0; i < 16; i++) _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ].join();
 
