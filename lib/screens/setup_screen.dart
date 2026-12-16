@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../logic/player_names.dart';
@@ -6,7 +8,9 @@ import '../models/game.dart';
 import '../state/game_provider.dart';
 import '../state/history_store.dart';
 import '../state/lineup_repository.dart';
+import '../update/app_updater.dart';
 import '../widgets/group_picker.dart';
+import '../widgets/update_card.dart';
 import 'groups_screen.dart';
 import 'records_screen.dart';
 import 'scoring_screen.dart';
@@ -20,6 +24,7 @@ class SetupScreen extends StatefulWidget {
 
 class _SetupScreenState extends State<SetupScreen> {
   final _lineup = LineupRepository();
+  late final AppLifecycleListener _lifecycle;
   GameMode _mode = GameMode.x501;
   bool _doubleIn = false;
 
@@ -30,10 +35,17 @@ class _SetupScreenState extends State<SetupScreen> {
   void initState() {
     super.initState();
     _restoreLineup();
+    _lifecycle = AppLifecycleListener(onResume: _checkForUpdate);
+    _checkForUpdate();
+  }
+
+  void _checkForUpdate() {
+    if (!kIsWeb) context.read<AppUpdater>().check();
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     for (final c in _names) {
       c.dispose();
     }
@@ -111,11 +123,13 @@ class _SetupScreenState extends State<SetupScreen> {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ScoringScreen()));
   }
 
-  void _showAbout() {
+  Future<void> _showAbout() async {
+    final version = (await PackageInfo.fromPlatform()).version;
+    if (!mounted) return;
     showAboutDialog(
       context: context,
       applicationName: 'Dart Counter',
-      applicationVersion: '1.4.2',
+      applicationVersion: version,
       applicationIcon: const SizedBox(
         width: 48,
         height: 48,
@@ -167,6 +181,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const UpdateCard(),
                     Text('Game', style: titleStyle),
                     const SizedBox(height: 8),
                     SegmentedButton<GameMode>(

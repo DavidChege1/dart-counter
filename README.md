@@ -20,6 +20,7 @@ Built with [Flutter](https://flutter.dev), currently targeting Android.
 - **Groups** — share games and a win table with your family, your friends, or both, each kept separate. Games are backed up to the cloud and still work offline. One-off games can stay on your phone only
 - Compact, scales automatically to fit any number of players and any screen size
 - Keeps the screen awake during a game
+- Offers new versions itself, with a button that downloads and installs them
 
 ## Getting started
 
@@ -43,6 +44,16 @@ The output APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
 ## Signing
 
 Phones only accept an update that's signed with the same key as the app they already have. The key isn't in this repository: builds read it through `android/key.properties`, which has `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Without that file the app is signed with a debug key, which is fine for trying it out but not for sharing.
+
+## Releasing an update
+
+The app looks at this repository's latest [release](https://github.com/DavidChege1/dart-counter/releases) when it opens, and offers it if the version is newer. To send everyone an update:
+
+1. Raise both numbers of `version` in `pubspec.yaml`, such as `1.5.0+8` to `1.5.1+9`.
+2. Build it with the signing key and Firebase settings in place: `flutter build apk --release --target-platform android-arm,android-arm64 --dart-define-from-file=firebase_config.json`
+3. Create a release here with the tag `v1.5.1` and attach that one APK. Drafts and pre-releases aren't offered.
+
+The app checks the download against the SHA-256 that GitHub publishes for it, and Android only installs it if the signature matches.
 
 ## Groups
 

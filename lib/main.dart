@@ -7,6 +7,7 @@ import 'state/game_provider.dart';
 import 'state/history_store.dart';
 import 'state/voice_choice.dart';
 import 'theme.dart';
+import 'update/app_updater.dart';
 import 'voice/speech_listener.dart';
 
 void main() {
@@ -15,6 +16,7 @@ void main() {
     DartCounterApp(
       history: HistoryStore(connectCloud: FirestoreHistory.connect),
       voice: VoiceChoice(phone: PhoneSpeechListener())..load(),
+      updater: AppUpdater(),
     ),
   );
 }
@@ -22,8 +24,14 @@ void main() {
 class DartCounterApp extends StatelessWidget {
   final HistoryStore history;
   final VoiceChoice voice;
+  final AppUpdater updater;
 
-  const DartCounterApp({super.key, required this.history, required this.voice});
+  const DartCounterApp({
+    super.key,
+    required this.history,
+    required this.voice,
+    required this.updater,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +39,7 @@ class DartCounterApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider.value(value: history),
         ChangeNotifierProvider.value(value: voice),
+        ChangeNotifierProvider.value(value: updater),
         ChangeNotifierProvider(create: (_) => GameNotifier(history)),
       ],
       child: MaterialApp(

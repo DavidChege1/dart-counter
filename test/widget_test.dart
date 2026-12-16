@@ -7,6 +7,7 @@ import 'package:dart_counter/models/game.dart';
 import 'package:dart_counter/models/game_record.dart';
 import 'package:dart_counter/state/history_store.dart';
 import 'package:dart_counter/state/voice_choice.dart';
+import 'package:dart_counter/update/app_updater.dart';
 import 'package:dart_counter/voice/speech_listener.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,6 +77,7 @@ void main() {
       DartCounterApp(
         history: history ?? HistoryStore(),
         voice: voice ?? VoiceChoice(phone: FakeSpeech([...speech])),
+        updater: AppUpdater(),
       ),
     );
     await tester.pumpAndSettle();
