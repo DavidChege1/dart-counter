@@ -2,7 +2,9 @@ import 'player.dart';
 
 enum GameMode { x501, x301 }
 
-extension GameModeStartingScore on GameMode {
+extension GameModeDetails on GameMode {
+  String get label => '$startingScore';
+
   int get startingScore => switch (this) {
     GameMode.x501 => 501,
     GameMode.x301 => 301,
@@ -206,6 +208,23 @@ class DartGame {
       scoreBefore: scoreBefore,
       scoreAfter: 0,
       hadOpenedBefore: hadOpenedBefore,
+    );
+  }
+
+  /// Ends the current turn as a bust without needing the score. A player who
+  /// hasn't opened yet under double-in has nothing to bust, so for them it's
+  /// just a turn with no score.
+  TurnResult bustTurn() {
+    if (_pendingScore != null || _pendingOpenScore != null) {
+      throw StateError('Resolve the pending confirmation first');
+    }
+    final score = currentPlayer.score;
+    return _finishTurn(
+      bust: currentPlayer.hasOpened,
+      scored: 0,
+      scoreBefore: score,
+      scoreAfter: score,
+      hadOpenedBefore: currentPlayer.hasOpened,
     );
   }
 

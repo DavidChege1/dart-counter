@@ -44,3 +44,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Firebase project details, see README
+/firebase_config.json
+google-services.json
+/firebase-debug.log
+/firestore-debug.log

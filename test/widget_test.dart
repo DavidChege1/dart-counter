@@ -1,9 +1,65 @@
+import 'dart:convert';
+
 import 'package:dart_counter/main.dart';
+import 'package:dart_counter/models/game.dart';
+import 'package:dart_counter/models/game_record.dart';
+import 'package:dart_counter/state/history_store.dart';
+import 'package:dart_counter/voice/speech_listener.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+String _savedGame(String winner, String loser) => jsonEncode(
+  GameRecord(
+    playedAt: DateTime(2026, 8, 12, 19, 5),
+    mode: GameMode.x301,
+    doubleIn: false,
+    players: [
+      PlayerResult(name: winner, turns: const [180, 121], bustCount: 0, finalScore: 0, isWinner: true),
+      PlayerResult(name: loser, turns: const [60], bustCount: 0, finalScore: 241, isWinner: false),
+    ],
+  ).toJson(),
+);
+
+/// Answers each listen with the next scripted outcome.
+class FakeSpeech implements SpeechListener {
+  final List<SpeechOutcome> script;
+  FakeSpeech(this.script);
+
+  @override
+  Future<SpeechOutcome> listen({required void Function(String) onWords}) async =>
+      script.removeAt(0);
+
+  @override
+  Future<void> cancel() async {}
+}
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  Future<void> openApp(WidgetTester tester, {List<SpeechOutcome> speech = const []}) async {
+    // A small phone.
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(DartCounterApp(history: HistoryStore(), speech: FakeSpeech([...speech])));
+    await tester.pumpAndSettle();
+  }
+
+  /// Wins a 301 game for whoever throws first.
+  Future<void> winGame(WidgetTester tester) async {
+    await tester.tap(find.text('180'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Miss'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Checkout:'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yes'));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('shows the setup screen with 501/301 options', (tester) async {
-    await tester.pumpWidget(const DartCounterApp());
+    await openApp(tester);
 
     expect(find.text('Dart Counter'), findsOneWidget);
     expect(find.text('501'), findsOneWidget);
@@ -11,14 +67,175 @@ void main() {
     expect(find.text('Start Game'), findsOneWidget);
   });
 
-  testWidgets('starting a game shows both players at their starting score', (tester) async {
-    await tester.pumpWidget(const DartCounterApp());
-
+  testWidgets('starting a game without names uses Player 1 and Player 2', (tester) async {
+    await openApp(tester);
     await tester.tap(find.text('Start Game'));
     await tester.pumpAndSettle();
 
     expect(find.text('Player 1'), findsOneWidget);
     expect(find.text('Player 2'), findsOneWidget);
     expect(find.text('501'), findsWidgets);
+  });
+
+  testWidgets('saved players are one tap away and records add up', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'game_history': [_savedGame('Dad', 'Mum')],
+    });
+    await openApp(tester);
+
+    await tester.tap(find.text('301'));
+    await tester.tap(find.widgetWithText(ActionChip, 'Dad'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ActionChip, 'Dad'), findsNothing);
+    // Typed by hand in another style, but still the same person.
+    await tester.enterText(find.byType(TextField).last, 'mum');
+    await tester.tap(find.text('Start Game'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mum'), findsOneWidget);
+
+    await winGame(tester);
+    expect(find.text('Dad wins!'), findsOneWidget);
+    await tester.tap(find.text('New game'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Dad'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Records'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 wins'), findsOneWidget);
+    expect(find.text('0 wins'), findsOneWidget);
+    await tester.tap(find.text('Games'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dad beat Mum', findRichText: true), findsNWidgets(2));
+  });
+
+  testWidgets('a rematch keeps the players and passes on the first throw', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'last_lineup': ['Dad', 'Mum'],
+    });
+    await openApp(tester);
+    await tester.tap(find.text('301'));
+    await tester.tap(find.text('Start Game'));
+    await tester.pumpAndSettle();
+    await winGame(tester);
+    expect(find.text('Dad wins!'), findsOneWidget);
+
+    await tester.tap(find.text('Rematch'));
+    await tester.pumpAndSettle();
+    await winGame(tester);
+    expect(find.text('Mum wins!'), findsOneWidget);
+  });
+
+  group('voice', () {
+    Future<void> startGame(WidgetTester tester, List<SpeechOutcome> speech, {String mode = '301'}) async {
+      SharedPreferences.setMockInitialValues({
+        'last_lineup': ['Dad', 'Mum'],
+      });
+      await openApp(tester, speech: speech);
+      await tester.tap(find.text(mode));
+      await tester.tap(find.text('Start Game'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapMic(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Say your score'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('shows the sum, then scores it without another tap', (tester) async {
+      await startGame(tester, const [SpeechHeard(['40 plus 12'])]);
+      await tapMic(tester);
+      expect(find.text('52'), findsOneWidget);
+      expect(find.text('40 + 12'), findsOneWidget);
+      expect(find.text('249'), findsNothing);
+
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.text('249'), findsOneWidget); // 301 - 52
+      expect(find.text('Start Game'), findsNothing);
+    });
+
+    testWidgets('cancelling scores nothing', (tester) async {
+      await startGame(tester, const [SpeechHeard(['60'])]);
+      await tapMic(tester);
+      await tester.tap(find.text('Cancel'));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      expect(find.text('241'), findsNothing);
+      expect(find.byTooltip('Say your score'), findsOneWidget);
+    });
+
+    testWidgets('a swipe away near the end of the countdown scores nothing', (tester) async {
+      await startGame(tester, const [SpeechHeard(['60'])]);
+      await tapMic(tester);
+      await tester.pump(const Duration(milliseconds: 2000));
+      await tester.tapAt(const Offset(180, 20));
+      await tester.pumpAndSettle();
+
+      expect(find.text('241'), findsNothing);
+      expect(find.byTooltip('Say your score'), findsOneWidget);
+    });
+
+    testWidgets('a mishearing can be said again', (tester) async {
+      await startGame(tester, const [
+        SpeechHeard(['pass the darts']),
+        SpeechHeard(['16']),
+        SpeechHeard(['60']),
+      ]);
+      await tapMic(tester);
+      expect(find.textContaining('pass the darts'), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('16'), findsOneWidget);
+      await tester.tap(find.text('Say it again'));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Correct'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('241'), findsOneWidget);
+    });
+
+    testWidgets('bust and undo work by voice', (tester) async {
+      await startGame(tester, const [
+        SpeechHeard(['bust']),
+        SpeechHeard(['180']),
+        SpeechHeard(['miss']),
+        SpeechHeard(['bust']),
+        SpeechHeard(['undo']),
+      ]);
+      await tapMic(tester);
+      expect(find.textContaining('can\'t bust with 301 left'), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('121'), findsOneWidget);
+      await tapMic(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('121'), findsNWidgets(2)); // Dad's turn again
+      await tapMic(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('301'), findsNWidgets(3)); // title, Mum's tile, Mum's turn
+      await tapMic(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('121'), findsNWidgets(2));
+    });
+
+    testWidgets('explains a missing microphone permission', (tester) async {
+      await startGame(tester, const [SpeechFailed(SpeechProblem.noPermission)]);
+      await tapMic(tester);
+      expect(find.textContaining('needs the microphone'), findsOneWidget);
+    });
+  });
+
+  testWidgets('the same person can\'t be in a game twice', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'last_lineup': ['Dad', 'dad'],
+    });
+    await openApp(tester);
+    await tester.tap(find.text('Start Game'));
+    await tester.pump();
+
+    expect(find.textContaining('in the list twice'), findsOneWidget);
   });
 }

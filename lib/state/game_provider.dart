@@ -4,17 +4,16 @@ import 'package:flutter/foundation.dart';
 
 import '../models/game.dart';
 import '../models/game_record.dart';
-import 'history_repository.dart';
+import 'history_store.dart';
 
 /// Thin Flutter-aware wrapper around [DartGame]: holds the active game and
 /// notifies listeners after every mutation. All actual rules live in
 /// [DartGame], which stays framework-free and directly unit-testable.
 class GameNotifier extends ChangeNotifier {
-  final HistoryRepository _historyRepo;
+  final HistoryStore _history;
   DartGame? _game;
 
-  GameNotifier({HistoryRepository? historyRepository})
-    : _historyRepo = historyRepository ?? HistoryRepository();
+  GameNotifier(this._history);
 
   DartGame? get game => _game;
 
@@ -27,9 +26,27 @@ class GameNotifier extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Starts the same game again with the same players. The throwing order
+  /// moves along by one, so the first throw is shared out over a session.
+  void rematch() {
+    final last = _game!;
+    final names = [for (final p in last.players) p.name];
+    startGame(
+      mode: last.mode,
+      playerNames: [...names.skip(1), names.first],
+      doubleIn: last.doubleIn,
+    );
+  }
+
   TurnResult applyTurnScore(int scored) {
     final result = _game!.applyTurnScore(scored);
     _maybePersist(result);
+    notifyListeners();
+    return result;
+  }
+
+  TurnResult bustTurn() {
+    final result = _game!.bustTurn();
     notifyListeners();
     return result;
   }
@@ -49,10 +66,10 @@ class GameNotifier extends ChangeNotifier {
   }
 
   /// Saves the finished leg to history the moment it's won. Fire-and-forget:
-  /// it's a local write nothing in the UI needs to wait on.
+  /// nothing in the UI needs to wait on the write or on the family sync.
   void _maybePersist(TurnResult result) {
     if (result.isCheckout) {
-      unawaited(_historyRepo.add(GameRecord.fromGame(_game!)));
+      unawaited(_history.add(GameRecord.fromGame(_game!)));
     }
   }
 

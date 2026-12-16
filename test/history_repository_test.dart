@@ -47,12 +47,37 @@ void main() {
       expect(loaded[1].players.first.name, 'Bob');
     });
 
-    test('clear empties the stored history', () async {
+    test('loads games saved by v1.1.0, with an id that stays the same', () async {
+      SharedPreferences.setMockInitialValues({
+        'game_history': [
+          '{"playedAt":"2026-08-12T10:30:00.123456","mode":"x501","doubleIn":false,"players":'
+              '[{"name":"Alice","turns":[180],"bustCount":0,"finalScore":0,"isWinner":true}]}',
+        ],
+      });
+      final first = (await HistoryRepository().loadAll()).single;
+      final second = (await HistoryRepository().loadAll()).single;
+
+      expect(first.playedAt, DateTime(2026, 8, 12, 10, 30, 0, 123, 456));
+      expect(first.winner.name, 'Alice');
+      expect(second.id, first.id);
+    });
+
+    test('keeps games it cannot read when saving others', () async {
+      SharedPreferences.setMockInitialValues({
+        'game_history': ['{"mode":"from-the-future"}'],
+      });
       final repo = HistoryRepository();
       await repo.add(_record('Alice'));
-      await repo.clear();
 
-      expect(await repo.loadAll(), isEmpty);
+      expect((await repo.loadAll()).length, 1);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('game_history')!.first, contains('from-the-future'));
+    });
+
+    test('saving several games at once loses none', () async {
+      final repo = HistoryRepository();
+      await Future.wait([for (var i = 0; i < 10; i++) repo.add(_record('P$i'))]);
+      expect((await repo.loadAll()).length, 10);
     });
   });
 }

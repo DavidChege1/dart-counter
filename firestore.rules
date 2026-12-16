@@ -1,0 +1,45 @@
+rules_version = '2';
+
+// The family code is the key: it's the document id, it's too long to guess,
+// and families can't be listed. Whoever has the code can use that family's
+// history; nobody else can find it.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /families/{code} {
+      function validCode() {
+        return code.matches('^[2-9A-HJKMNP-Z]{16}$');
+      }
+
+      allow get: if validCode();
+      allow create: if validCode()
+        && request.resource.data.keys().hasOnly(['createdAt'])
+        && request.resource.data.createdAt == request.time;
+      // No list, update or delete.
+
+      match /games/{gameId} {
+        function validGame() {
+          let game = request.resource.data;
+          return game.keys().hasOnly(['id', 'playedAt', 'mode', 'doubleIn', 'players', 'deleted'])
+            && game.id == gameId
+            && gameId.size() <= 64
+            && game.playedAt is string && game.playedAt.size() <= 40
+            && game.mode in ['x501', 'x301']
+            && game.doubleIn is bool
+            && game.players is list && game.players.size() >= 1 && game.players.size() <= 50
+            && game.deleted is bool;
+        }
+
+        allow read: if validCode();
+        allow create: if validCode() && validGame()
+          && exists(/databases/$(database)/documents/families/$(code));
+
+        // A finished game never changes. It can only be marked as deleted,
+        // which hides it in the app but keeps the data recoverable.
+        allow update: if validCode() && validGame()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted'])
+          && (request.resource.data.deleted || !resource.data.deleted);
+        // No delete.
+      }
+    }
+  }
+}

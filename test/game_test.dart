@@ -296,4 +296,30 @@ void main() {
       expect(() => game.skipToPlayer(1), throwsStateError);
     });
   });
+
+  group('bustTurn', () {
+    test('keeps the score, counts a bust and can be undone', () {
+      final game = DartGame(mode: GameMode.x301, playerNames: ['A', 'B']);
+      final result = game.bustTurn();
+
+      expect(result.isBust, isTrue);
+      expect(game.players[0].score, 301);
+      expect(game.players[0].bustCount, 1);
+      expect(game.currentPlayerIndex, 1);
+
+      game.undoLastTurn();
+      expect(game.players[0].bustCount, 0);
+      expect(game.currentPlayerIndex, 0);
+    });
+
+    test('is just a turn without score before opening under double-in', () {
+      final game = DartGame(mode: GameMode.x301, playerNames: ['A', 'B'], doubleIn: true);
+      final result = game.bustTurn();
+
+      expect(result.isBust, isFalse);
+      expect(game.players[0].turnHistory, [0]);
+      expect(game.players[0].hasOpened, isFalse);
+      expect(game.currentPlayerIndex, 1);
+    });
+  });
 }

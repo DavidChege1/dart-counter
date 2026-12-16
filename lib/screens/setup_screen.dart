@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../logic/player_names.dart';
 import '../models/game.dart';
 import '../state/game_provider.dart';
-import 'history_screen.dart';
+import '../state/history_store.dart';
+import '../state/lineup_repository.dart';
+import 'family_screen.dart';
+import 'records_screen.dart';
 import 'scoring_screen.dart';
 
 class SetupScreen extends StatefulWidget {
@@ -14,36 +18,88 @@ class SetupScreen extends StatefulWidget {
 }
 
 class _SetupScreenState extends State<SetupScreen> {
+  final _lineup = LineupRepository();
   GameMode _mode = GameMode.x501;
   bool _doubleIn = false;
-  final List<TextEditingController> _nameControllers = [
-    TextEditingController(text: 'Player 1'),
-    TextEditingController(text: 'Player 2'),
-  ];
+
+  /// One per player, in throwing order. Blank means "Player 1", "Player 2"...
+  final List<TextEditingController> _names = [TextEditingController(), TextEditingController()];
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreLineup();
+  }
 
   @override
   void dispose() {
-    for (final c in _nameControllers) {
+    for (final c in _names) {
       c.dispose();
     }
     super.dispose();
   }
 
-  void _addPlayer() {
+  Future<void> _restoreLineup() async {
+    final saved = await _lineup.load();
+    if (!mounted || saved.length < 2) return;
+    final untouched = _names.length == 2 && _names.every((c) => c.text.isEmpty);
+    if (!untouched) return;
     setState(() {
-      _nameControllers.add(TextEditingController(text: 'Player ${_nameControllers.length + 1}'));
+      for (var i = 0; i < saved.length; i++) {
+        if (i == _names.length) _names.add(TextEditingController());
+        _names[i].text = saved[i];
+      }
     });
   }
 
+  void _addPlayer([String name = '']) {
+    setState(() => _names.add(TextEditingController(text: name)));
+  }
+
   void _removePlayer(int index) {
-    if (_nameControllers.length <= 2) return;
-    setState(() => _nameControllers.removeAt(index).dispose());
+    if (_names.length <= 2) return;
+    final removed = _names[index];
+    setState(() => _names.removeAt(index));
+    // Its text field only lets go of it once the rebuild is done.
+    WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose());
+  }
+
+  void _movePlayer(int from, int to) {
+    setState(() => _names.insert(to, _names.removeAt(from)));
+  }
+
+  /// Puts a saved player in the first empty spot, or adds one.
+  void _pickPlayer(String name) {
+    for (final c in _names) {
+      if (c.text.trim().isEmpty) {
+        setState(() => c.text = name);
+        return;
+      }
+    }
+    _addPlayer(name);
   }
 
   void _startGame() {
-    final names = _nameControllers
-        .map((c) => c.text.trim().isEmpty ? 'Player' : c.text.trim())
-        .toList();
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    // Use the saved spelling, so "dad" adds to Dad's record.
+    final saved = {
+      for (final name in knownPlayers(context.read<HistoryStore>().games)) playerKey(name): name,
+    };
+    final names = <String>[];
+    final lineup = <String>[];
+    for (final (i, controller) in _names.indexed) {
+      final typed = tidyName(controller.text);
+      final name = typed.isEmpty ? 'Player ${i + 1}' : saved[playerKey(typed)] ?? typed;
+      if (names.any((other) => playerKey(other) == playerKey(name))) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('$name is in the list twice. Give each player a different name.')),
+        );
+        return;
+      }
+      names.add(name);
+      lineup.add(typed.isEmpty ? '' : name);
+    }
+    _lineup.save(lineup);
     context.read<GameNotifier>().startGame(mode: _mode, playerNames: names, doubleIn: _doubleIn);
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ScoringScreen()));
   }
@@ -52,7 +108,7 @@ class _SetupScreenState extends State<SetupScreen> {
     showAboutDialog(
       context: context,
       applicationName: 'Dart Counter',
-      applicationVersion: '1.1.0',
+      applicationVersion: '1.2.0',
       applicationIcon: const SizedBox(
         width: 48,
         height: 48,
@@ -64,6 +120,7 @@ class _SetupScreenState extends State<SetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final titleStyle = Theme.of(context).textTheme.titleMedium;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dart Counter'),
@@ -71,9 +128,16 @@ class _SetupScreenState extends State<SetupScreen> {
           IconButton(
             onPressed: () => Navigator.of(
               context,
-            ).push(MaterialPageRoute(builder: (_) => const HistoryScreen())),
-            icon: const Icon(Icons.history),
-            tooltip: 'History',
+            ).push(MaterialPageRoute(builder: (_) => const RecordsScreen())),
+            icon: const Icon(Icons.emoji_events_outlined),
+            tooltip: 'Records',
+          ),
+          IconButton(
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const FamilyScreen())),
+            icon: const Icon(Icons.groups),
+            tooltip: 'Family',
           ),
           IconButton(
             onPressed: _showAbout,
@@ -82,63 +146,120 @@ class _SetupScreenState extends State<SetupScreen> {
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
+      body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Game', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            SegmentedButton<GameMode>(
-              segments: const [
-                ButtonSegment(value: GameMode.x501, label: Text('501')),
-                ButtonSegment(value: GameMode.x301, label: Text('301')),
-              ],
-              selected: {_mode},
-              onSelectionChanged: (selected) => setState(() => _mode = selected.first),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Double In'),
-              subtitle: const Text('Must hit a double before points count'),
-              value: _doubleIn,
-              onChanged: (value) => setState(() => _doubleIn = value),
-            ),
-            const SizedBox(height: 24),
-            Text('Players', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
             Expanded(
-              child: ListView.builder(
-                itemCount: _nameControllers.length,
-                itemBuilder: (context, index) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _nameControllers[index],
-                          decoration: InputDecoration(labelText: 'Player ${index + 1}'),
-                        ),
-                      ),
-                      if (_nameControllers.length > 2)
-                        IconButton(
-                          onPressed: () => _removePlayer(index),
-                          icon: const Icon(Icons.remove_circle_outline),
-                        ),
-                    ],
-                  ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Game', style: titleStyle),
+                    const SizedBox(height: 8),
+                    SegmentedButton<GameMode>(
+                      segments: [
+                        for (final mode in GameMode.values)
+                          ButtonSegment(value: mode, label: Text(mode.label)),
+                      ],
+                      selected: {_mode},
+                      onSelectionChanged: (selected) => setState(() => _mode = selected.first),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Double In'),
+                      subtitle: const Text('Must hit a double before points count'),
+                      value: _doubleIn,
+                      onChanged: (value) => setState(() => _doubleIn = value),
+                    ),
+                    const SizedBox(height: 16),
+                    Text('Players', style: titleStyle),
+                    _buildPlayers(),
+                    _buildSavedPlayers(),
+                    TextButton.icon(
+                      onPressed: _addPlayer,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add player'),
+                    ),
+                  ],
                 ),
               ),
             ),
-            TextButton.icon(
-              onPressed: _addPlayer,
-              icon: const Icon(Icons.add),
-              label: const Text('Add player'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: FilledButton(onPressed: _startGame, child: const Text('Start Game')),
             ),
-            const SizedBox(height: 8),
-            FilledButton(onPressed: _startGame, child: const Text('Start Game')),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildPlayers() {
+    return ReorderableListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      buildDefaultDragHandles: false,
+      itemCount: _names.length,
+      onReorderItem: _movePlayer,
+      itemBuilder: (context, index) => Padding(
+        key: ObjectKey(_names[index]),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _names[index],
+                textCapitalization: TextCapitalization.words,
+                // Keeps the saved names below in step with what's typed.
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(labelText: 'Player ${index + 1}'),
+              ),
+            ),
+            if (_names.length > 2)
+              IconButton(
+                onPressed: () => _removePlayer(index),
+                icon: const Icon(Icons.remove_circle_outline),
+                tooltip: 'Remove player',
+              ),
+            ReorderableDragStartListener(
+              index: index,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Icon(
+                  Icons.drag_handle,
+                  semanticLabel: 'Drag to change who throws first',
+                  color: Theme.of(context).colorScheme.outline,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Everyone who has played before and isn't in this game yet.
+  Widget _buildSavedPlayers() {
+    final playing = {for (final c in _names) playerKey(c.text)};
+    final others = [
+      for (final name in knownPlayers(context.watch<HistoryStore>().games))
+        if (!playing.contains(playerKey(name))) name,
+    ];
+    if (others.isEmpty) return const SizedBox(height: 8);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Wrap(
+        spacing: 8,
+        children: [
+          for (final name in others)
+            ActionChip(
+              avatar: const Icon(Icons.person_add_alt),
+              label: Text(name),
+              onPressed: () => _pickPlayer(name),
+            ),
+        ],
       ),
     );
   }

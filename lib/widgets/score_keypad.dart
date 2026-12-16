@@ -78,9 +78,11 @@ class _ScoreKeypadState extends State<ScoreKeypad> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(
-              'Or enter a different score',
-              style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.outline),
+            Flexible(
+              child: Text(
+                'Or enter a different score',
+                style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.outline),
+              ),
             ),
             IconButton(
               onPressed: () async {

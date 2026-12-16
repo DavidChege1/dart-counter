@@ -4,11 +4,15 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../logic/checkout_calculator.dart';
 import '../logic/ui_scale.dart';
+import '../logic/voice_command.dart';
 import '../models/game.dart';
 import '../state/game_provider.dart';
 import '../widgets/checkout_display.dart';
 import '../widgets/player_score_tile.dart';
+import '../voice/speech_listener.dart';
 import '../widgets/score_keypad.dart';
+import '../widgets/voice_sheet.dart';
+import 'game_over_screen.dart';
 
 class ScoringScreen extends StatefulWidget {
   const ScoringScreen({super.key});
@@ -49,6 +53,28 @@ class _ScoringScreenState extends State<ScoringScreen> {
     _showResultFeedback(result);
   }
 
+  Future<void> _handleVoice() async {
+    final notifier = context.read<GameNotifier>();
+    final player = notifier.game!.currentPlayer;
+    final command = await showVoiceSheet(
+      context,
+      listener: context.read<SpeechListener>(),
+      playerName: player.name,
+      score: player.score,
+    );
+    if (!mounted) return;
+    switch (command) {
+      case ScoreCommand(:final total):
+        await _handleSubmit(total);
+      case BustCommand():
+        _showResultFeedback(notifier.bustTurn());
+      case UndoCommand():
+        notifier.undoLastTurn();
+      case null:
+        break;
+    }
+  }
+
   Future<bool> _askDoubleIn() async {
     final answer = await showDialog<bool>(
       context: context,
@@ -84,15 +110,15 @@ class _ScoringScreenState extends State<ScoringScreen> {
   void _showResultFeedback(TurnResult result) {
     if (!mounted) return;
     if (result.isBust) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bust!')));
-    } else if (result.isCheckout) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Checkout!')));
+      // Short, because it covers the bottom of the keypad.
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bust!'), duration: Duration(milliseconds: 1500)),
+      );
     }
   }
 
   bool _canSkipTo(DartGame game, int index) {
-    return !game.isGameOver &&
-        !game.awaitingCheckoutConfirmation &&
+    return !game.awaitingCheckoutConfirmation &&
         !game.awaitingDoubleInConfirmation &&
         index != game.currentPlayerIndex;
   }
@@ -108,12 +134,16 @@ class _ScoringScreenState extends State<ScoringScreen> {
     final game = notifier.game;
     if (game == null) return const SizedBox.shrink();
 
+    if (game.isGameOver) {
+      return GameOverScreen(game: game, onRematch: notifier.rematch, onNewGame: _handleNewGame);
+    }
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(game.mode == GameMode.x501 ? '501' : '301'),
+        title: Text(game.mode.label),
         actions: [
           IconButton(
-            onPressed: game.isGameOver ? null : () => notifier.undoLastTurn(),
+            onPressed: notifier.undoLastTurn,
             icon: const Icon(Icons.undo),
             tooltip: 'Undo last turn',
           ),
@@ -136,7 +166,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                     PlayerScoreTile(
                       name: game.players[i].name,
                       score: game.players[i].score,
-                      isActive: !game.isGameOver && i == game.currentPlayerIndex,
+                      isActive: i == game.currentPlayerIndex,
                       playerCount: game.players.length,
                       needsToOpen: game.doubleIn && !game.players[i].hasOpened,
                       onTap: _canSkipTo(game, i) ? () => notifier.skipToPlayer(i) : null,
@@ -156,9 +186,11 @@ class _ScoringScreenState extends State<ScoringScreen> {
                       fit: BoxFit.scaleDown,
                       child: SizedBox(
                         width: constraints.maxWidth,
-                        child: game.isGameOver
-                            ? _GameOverPanel(winnerName: game.winner.name, onNewGame: _handleNewGame)
-                            : _ActiveTurnPanel(game: game, onSubmit: _handleSubmit),
+                        child: _ActiveTurnPanel(
+                          game: game,
+                          onSubmit: _handleSubmit,
+                          onVoice: _handleVoice,
+                        ),
                       ),
                     );
                   },
@@ -175,8 +207,9 @@ class _ScoringScreenState extends State<ScoringScreen> {
 class _ActiveTurnPanel extends StatelessWidget {
   final DartGame game;
   final ValueChanged<int> onSubmit;
+  final VoidCallback onVoice;
 
-  const _ActiveTurnPanel({required this.game, required this.onSubmit});
+  const _ActiveTurnPanel({required this.game, required this.onSubmit, required this.onVoice});
 
   @override
   Widget build(BuildContext context) {
@@ -187,7 +220,30 @@ class _ActiveTurnPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         const SizedBox(height: 8),
-        Text('${game.currentPlayer.score}', style: Theme.of(context).textTheme.displayLarge),
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: Text(
+                '${game.currentPlayer.score}',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.displayLarge,
+              ),
+            ),
+            if (canSubmit)
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton.filledTonal(
+                  onPressed: onVoice,
+                  icon: const Icon(Icons.mic),
+                  iconSize: 32,
+                  padding: const EdgeInsets.all(14),
+                  tooltip: 'Say your score',
+                ),
+              ),
+          ],
+        ),
         if (needsToOpen)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -212,28 +268,6 @@ class _ActiveTurnPanel extends StatelessWidget {
         else
           ScoreKeypad(onSubmit: onSubmit, playerCount: game.players.length),
       ],
-    );
-  }
-}
-
-class _GameOverPanel extends StatelessWidget {
-  final String winnerName;
-  final VoidCallback onNewGame;
-
-  const _GameOverPanel({required this.winnerName, required this.onNewGame});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 48),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('$winnerName wins!', style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 24),
-          FilledButton(onPressed: onNewGame, child: const Text('New Game')),
-        ],
-      ),
     );
   }
 }
