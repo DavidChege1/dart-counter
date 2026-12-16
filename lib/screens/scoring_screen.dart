@@ -25,14 +25,23 @@ class _ScoringScreenState extends State<ScoringScreen> {
   @override
   void initState() {
     super.initState();
-    WakelockPlus.enable();
+    _keepScreenOn(true);
     context.read<VoiceChoice>().prepare();
   }
 
   @override
   void dispose() {
-    WakelockPlus.disable();
+    _keepScreenOn(false);
     super.dispose();
+  }
+
+  /// A nicety the device may refuse, so a refusal never disturbs the game.
+  Future<void> _keepScreenOn(bool on) async {
+    try {
+      await WakelockPlus.toggle(enable: on);
+    } catch (e) {
+      debugPrint('Could not change keeping the screen on: $e');
+    }
   }
 
   Future<void> _handleSubmit(int scored) async {

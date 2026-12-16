@@ -11,6 +11,8 @@ import 'package:dart_counter/voice/speech_listener.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:wakelock_plus_platform_interface/wakelock_plus_platform_interface.dart';
 
 import 'fake_cloud.dart';
 
@@ -25,6 +27,16 @@ String _savedGame(String winner, String loser) => jsonEncode(
     ],
   ).toJson(),
 );
+
+class _RefusingWakelock extends WakelockPlusPlatformInterface {
+  final List<bool> asked = [];
+
+  @override
+  Future<void> toggle({required bool enable}) async {
+    asked.add(enable);
+    throw Exception('Wake Lock permission request denied');
+  }
+}
 
 /// Answers each listen with the next scripted outcome.
 class FakeSpeech implements SpeechListener {
@@ -88,6 +100,22 @@ void main() {
     expect(find.text('501'), findsOneWidget);
     expect(find.text('301'), findsOneWidget);
     expect(find.text('Start Game'), findsOneWidget);
+  });
+
+  testWidgets('a device that won\'t keep its screen on can still play', (tester) async {
+    final original = wakelockPlusPlatformInstance;
+    final refusing = _RefusingWakelock();
+    wakelockPlusPlatformInstance = refusing;
+    addTearDown(() => wakelockPlusPlatformInstance = original);
+    await openApp(tester);
+    await tester.tap(find.text('Start Game'));
+    await tester.pumpAndSettle();
+    expect(refusing.asked, [true]);
+    expect(tester.takeException(), isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(refusing.asked, [true, false]);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('starting a game without names uses Player 1 and Player 2', (tester) async {
